@@ -49,7 +49,7 @@ export default async function ReportsPage() {
   const totalSpent = expenses.reduce((sum, e) => sum + parseFloat(e.amount ?? "0"), 0)
   const totalEstimated = totalSpent
   const totalPaid = expenses
-    .filter((e) => e.paymentStatus === "PAID")
+    .filter((e) => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN")
     .reduce((sum, e) => sum + parseFloat(e.amount ?? "0"), 0)
   const remaining = totalBudget - totalSpent
 

@@ -177,7 +177,7 @@ export default async function DashboardPage() {
           <div className="space-y-2">
             {wedding.events.map(event => {
               const openTasks = event.tasks.length
-              const totalPaid = event.expenses.filter(e => e.paymentStatus === "PAID").reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
+              const totalPaid = event.expenses.filter(e => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN").reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
               return (
                 <Link key={event.id} href={`/events/${event.id}`}>
                   <Card className="hover:shadow-sm transition-shadow cursor-pointer">

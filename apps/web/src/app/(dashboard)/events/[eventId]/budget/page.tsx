@@ -36,7 +36,7 @@ export default async function EventBudgetPage({ params }: { params: { eventId: s
   const totalBudget = parseAmount(event.eventBudget)
   const totalEstimated = event.expenses.reduce((s, e) => s + parseAmount(e.amount), 0)
   const totalPaid = event.expenses
-    .filter((e) => e.paymentStatus === "PAID")
+    .filter((e) => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN")
     .reduce((s, e) => s + parseAmount(e.amount), 0)
   const budgetUsedPct = totalBudget > 0 ? Math.min((totalEstimated / totalBudget) * 100, 100) : 0
 

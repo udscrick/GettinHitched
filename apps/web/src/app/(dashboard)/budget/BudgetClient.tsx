@@ -97,7 +97,7 @@ export function BudgetClient({
   const [newCatColor, setNewCatColor] = useState(DEFAULT_COLORS[0])
   const [savingCat, setSavingCat] = useState(false)
 
-  const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<ExpenseInput>({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<ExpenseInput>({
     resolver: zodResolver(expenseSchema),
     defaultValues: { paymentStatus: "PENDING", amount: "0" },
   })
@@ -162,6 +162,9 @@ export function BudgetClient({
       paymentStatus: expense.paymentStatus as ExpenseInput["paymentStatus"],
       paidBy: expense.paidBy ?? "",
       notes: expense.notes ?? "",
+      expenseDate: expense.expenseDate
+        ? new Date(expense.expenseDate).toISOString().split("T")[0]
+        : "",
     })
   }
 
@@ -197,7 +200,10 @@ export function BudgetClient({
         </div>
         <div>
           <Label>Payment Status</Label>
-          <Select defaultValue="PENDING" onValueChange={(v) => setValue("paymentStatus", v as ExpenseInput["paymentStatus"])}>
+          <Select
+            value={watch("paymentStatus") || "PENDING"}
+            onValueChange={(v) => setValue("paymentStatus", v as ExpenseInput["paymentStatus"])}
+          >
             <SelectTrigger className="mt-1">
               <SelectValue />
             </SelectTrigger>
@@ -223,7 +229,10 @@ export function BudgetClient({
               </button>
             )}
           </div>
-          <Select onValueChange={(v) => setValue("categoryId", v)}>
+          <Select
+            value={watch("categoryId") || ""}
+            onValueChange={(v) => setValue("categoryId", v)}
+          >
             <SelectTrigger className="mt-1">
               <SelectValue placeholder={categories.length === 0 ? "No categories — add one →" : "Select..."} />
             </SelectTrigger>
