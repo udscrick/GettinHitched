@@ -199,20 +199,20 @@ export function GuestsClient({ eventId, guests, tables, role }: Props) {
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
-        <div className="flex gap-2 flex-wrap">
-          <div className="relative">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[160px]">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search guests..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 w-full sm:w-48"
+              className="pl-9 w-full"
             />
           </div>
           <Select value={filterRsvp} onValueChange={setFilterRsvp}>
-            <SelectTrigger className="w-36">
-              <Filter className="h-4 w-4 mr-1" />
+            <SelectTrigger className="w-[calc(50%-4px)] sm:w-36">
+              <Filter className="h-4 w-4 mr-1 shrink-0" />
               <SelectValue placeholder="RSVP" />
             </SelectTrigger>
             <SelectContent>
@@ -224,7 +224,7 @@ export function GuestsClient({ eventId, guests, tables, role }: Props) {
             </SelectContent>
           </Select>
           <Select value={filterSide} onValueChange={setFilterSide}>
-            <SelectTrigger className="w-36">
+            <SelectTrigger className="w-[calc(50%-4px)] sm:w-36">
               <SelectValue placeholder="Side" />
             </SelectTrigger>
             <SelectContent>
@@ -234,19 +234,19 @@ export function GuestsClient({ eventId, guests, tables, role }: Props) {
               <SelectItem value="BOTH">Both</SelectItem>
             </SelectContent>
           </Select>
+          {canEdit && (
+            <div className="flex gap-2 ml-auto">
+              <Button variant="outline" onClick={() => setBulkOpen(true)} className="shrink-0">
+                <Rows3 className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Bulk Add</span>
+              </Button>
+              <Button onClick={openAdd} className="shrink-0">
+                <Plus className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Add Guest</span>
+              </Button>
+            </div>
+          )}
         </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setBulkOpen(true)} className="shrink-0">
-              <Rows3 className="h-4 w-4 mr-2" />
-              Bulk Add
-            </Button>
-            <Button onClick={openAdd} className="shrink-0">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Guest
-            </Button>
-          </div>
-        )}
       </div>
 
       {/* Table */}

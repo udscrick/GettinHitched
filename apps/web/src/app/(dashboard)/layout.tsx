@@ -51,7 +51,7 @@ export default async function DashboardLayout({
         <div className="flex flex-1 flex-col overflow-hidden">
           <Topbar />
           <main className="flex-1 overflow-y-auto scrollbar-thin">
-            <div className="container mx-auto max-w-7xl p-4 lg:p-6">
+            <div className="container mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-5 lg:px-6 lg:py-6">
               {children}
             </div>
           </main>

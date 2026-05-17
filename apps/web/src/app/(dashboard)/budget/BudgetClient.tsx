@@ -335,14 +335,14 @@ export function BudgetClient({
 
       {/* Category breakdown */}
       {categories.length > 0 && (
-        <div className="grid lg:grid-cols-2 gap-6">
+        <div className="grid sm:grid-cols-2 gap-4 sm:gap-6">
           {chartData.length > 0 && (
             <Card>
               <CardHeader>
                 <CardTitle>Spending by Category</CardTitle>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={250}>
+                <ResponsiveContainer width="100%" height={220}>
                   <PieChart>
                     <Pie
                       data={chartData}

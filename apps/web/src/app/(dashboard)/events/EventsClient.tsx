@@ -119,16 +119,16 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
   const typeLabel = (type: string) => EVENT_TYPES.find(t => t.value === type)?.label ?? type
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-foreground">Events</h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             {partnerOneName} &amp; {partnerTwoName} — all functions and celebrations
           </p>
         </div>
         {canEdit && (
-          <Button variant="gold" onClick={openCreate}>
+          <Button variant="gold" onClick={openCreate} className="shrink-0">
             <Plus className="h-4 w-4 mr-2" />
             Add Event
           </Button>
@@ -150,7 +150,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
           )}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {localEvents.map(ev => (
             <Card
               key={ev.id}

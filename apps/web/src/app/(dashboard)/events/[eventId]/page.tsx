@@ -55,9 +55,9 @@ export default async function EventOverviewPage({ params }: { params: { eventId:
   ]
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Event header */}
-      <div className="mb-8">
+      <div>
         <div className="inline-block text-xs font-medium px-2 py-0.5 rounded-full bg-champagne/30 text-champagne-gold mb-2">
           {EVENT_TYPE_LABELS[event.type] ?? event.type}
         </div>

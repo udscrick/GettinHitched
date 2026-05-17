@@ -21,7 +21,7 @@ export default async function EventVenuePage({ params }: { params: { eventId: st
   if (!member) redirect("/events")
 
   return (
-    <div className="space-y-6 p-6 animate-fade-in">
+    <div className="space-y-4 sm:space-y-6 animate-fade-in">
       <div>
         <h1 className="font-serif text-2xl font-bold">Venues — {event.name}</h1>
         <p className="text-muted-foreground mt-1">Research and compare venues for this event</p>

@@ -33,13 +33,13 @@ export default async function EventGuestsPage({ params }: { params: { eventId: s
   const pending = guests.filter(g => g.rsvpStatus === "PENDING").length
 
   return (
-    <div className="space-y-6 p-6 animate-fade-in">
+    <div className="space-y-4 sm:space-y-6 animate-fade-in">
       <div>
         <h1 className="font-serif text-2xl font-bold">Guests — {event.name}</h1>
         <p className="text-muted-foreground mt-1">Manage the guest list and RSVPs for this event</p>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">

@@ -41,13 +41,13 @@ export default async function EventBudgetPage({ params }: { params: { eventId: s
   const budgetUsedPct = totalBudget > 0 ? Math.min((totalEstimated / totalBudget) * 100, 100) : 0
 
   return (
-    <div className="space-y-6 p-6 animate-fade-in">
+    <div className="space-y-4 sm:space-y-6 animate-fade-in">
       <div>
         <h1 className="font-serif text-2xl font-bold">Budget — {event.name}</h1>
         <p className="text-muted-foreground mt-1">Track expenses for this event</p>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <Card>
           <CardContent className="pt-6">
             <p className="text-sm text-muted-foreground">Event Budget</p>

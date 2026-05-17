@@ -24,7 +24,7 @@ export default async function EventVendorsPage({ params }: { params: { eventId: 
   if (!member) redirect("/events")
 
   return (
-    <div className="space-y-6 p-6 animate-fade-in">
+    <div className="space-y-4 sm:space-y-6 animate-fade-in">
       <div>
         <h1 className="font-serif text-2xl font-bold">Vendors — {event.name}</h1>
         <p className="text-muted-foreground mt-1">Manage vendors and service providers for this event</p>

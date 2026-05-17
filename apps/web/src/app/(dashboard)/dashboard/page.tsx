@@ -68,7 +68,7 @@ export default async function DashboardPage() {
   const daysToNext = upcoming?.date ? differenceInDays(new Date(upcoming.date), now) : null
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-8">
+    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8">
       <div>
         <h1 className="font-serif text-2xl sm:text-3xl font-bold">
           {wedding.partnerOneName} &amp; {wedding.partnerTwoName}
@@ -99,47 +99,47 @@ export default async function DashboardPage() {
         </Link>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-50"><Calendar className="h-5 w-5 text-blue-600" /></div>
-              <div>
+          <CardContent className="pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="p-1.5 sm:p-2 rounded-lg bg-blue-50 shrink-0"><Calendar className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" /></div>
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Events</p>
-                <p className="text-2xl font-bold font-serif">{wedding.events.length}</p>
+                <p className="text-xl sm:text-2xl font-bold font-serif">{wedding.events.length}</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-green-50"><Users className="h-5 w-5 text-green-600" /></div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Guests</p>
-                <p className="text-2xl font-bold font-serif">{totalGuests}</p>
+          <CardContent className="pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="p-1.5 sm:p-2 rounded-lg bg-green-50 shrink-0"><Users className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" /></div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Guests</p>
+                <p className="text-xl sm:text-2xl font-bold font-serif">{totalGuests}</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-amber-50"><CheckSquare className="h-5 w-5 text-amber-600" /></div>
-              <div>
+          <CardContent className="pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="p-1.5 sm:p-2 rounded-lg bg-amber-50 shrink-0"><CheckSquare className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600" /></div>
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Open Tasks</p>
-                <p className="text-2xl font-bold font-serif">{totalOpenTasks}</p>
+                <p className="text-xl sm:text-2xl font-bold font-serif">{totalOpenTasks}</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-purple-50"><DollarSign className="h-5 w-5 text-purple-600" /></div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Spend</p>
-                <p className="text-xl font-bold font-serif">
+          <CardContent className="pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="p-1.5 sm:p-2 rounded-lg bg-purple-50 shrink-0"><DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-purple-600" /></div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Spend</p>
+                <p className="text-base sm:text-xl font-bold font-serif truncate">
                   {formatCurrency(totalSpend, wedding.currency ?? "INR")}
                 </p>
               </div>
@@ -201,10 +201,10 @@ export default async function DashboardPage() {
                           )}
                         </div>
                       </div>
-                      <div className="hidden sm:flex items-center gap-6 text-sm text-muted-foreground shrink-0">
-                        <span>{event._count.guests} guests</span>
-                        <span>{openTasks} open tasks</span>
-                        <span>{formatCurrency(totalPaid, wedding.currency ?? "INR")} paid</span>
+                      <div className="hidden sm:flex items-center gap-3 lg:gap-6 text-sm text-muted-foreground shrink-0">
+                        <span className="whitespace-nowrap">{event._count.guests} guests</span>
+                        <span className="whitespace-nowrap hidden lg:inline">{openTasks} tasks</span>
+                        <span className="whitespace-nowrap">{formatCurrency(totalPaid, wedding.currency ?? "INR")} paid</span>
                       </div>
                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     </CardContent>
