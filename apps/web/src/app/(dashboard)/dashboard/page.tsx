@@ -44,9 +44,7 @@ export default async function DashboardPage() {
           events: {
             orderBy: { sortOrder: "asc" },
             include: {
-              _count: { select: { guests: true, tasks: true } },
-              guests: { where: { rsvpStatus: "CONFIRMED" }, select: { id: true } },
-              tasks: { where: { isCompleted: false }, select: { id: true } },
+              _count: { select: { guests: true, tasks: { where: { isCompleted: false } } } },
               expenses: { select: { amount: true, paymentStatus: true } },
             },
           },
@@ -176,7 +174,7 @@ export default async function DashboardPage() {
         ) : (
           <div className="space-y-2">
             {wedding.events.map(event => {
-              const openTasks = event.tasks.length
+              const openTasks = event._count.tasks
               const totalPaid = event.expenses.filter(e => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN").reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
               return (
                 <Link key={event.id} href={`/events/${event.id}`}>

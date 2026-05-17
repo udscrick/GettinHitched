@@ -142,6 +142,8 @@ model WeddingMember {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([weddingId, userId])
+  @@index([userId])
+  @@index([weddingId])
 }
 
 // ─────────────────────────────────────────
@@ -179,6 +181,8 @@ model Event {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
 }
 
 // ─────────────────────────────────────────
@@ -201,6 +205,8 @@ model GuestGroup {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 model Guest {
@@ -243,6 +249,10 @@ model Guest {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
+  @@index([eventId, rsvpStatus])
+  @@index([tableId])
 }
 
 model Table {
@@ -260,6 +270,8 @@ model Table {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 // ─────────────────────────────────────────
@@ -280,6 +292,8 @@ model ExpenseCategory {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
 }
 
 model Expense {
@@ -306,6 +320,10 @@ model Expense {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
+  @@index([eventId, paymentStatus])
+  @@index([categoryId])
 }
 
 model ExpenseComment {
@@ -334,6 +352,9 @@ model ExpenseActivity {
   user     User     @relation(fields: [userId], references: [id])
 
   createdAt DateTime @default(now())
+
+  @@index([weddingId])
+  @@index([expenseId])
 }
 
 // ─────────────────────────────────────────
@@ -369,6 +390,8 @@ model Vendor {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 model VendorCommunication {
@@ -383,6 +406,8 @@ model VendorCommunication {
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
+
+  @@index([vendorId])
 }
 
 // ─────────────────────────────────────────
@@ -426,6 +451,8 @@ model Venue {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 // ─────────────────────────────────────────
@@ -450,6 +477,9 @@ model Task {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
+  @@index([eventId, isCompleted])
 }
 
 model TaskAssignment {
@@ -484,6 +514,8 @@ model Album {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 model Photo {
@@ -521,6 +553,8 @@ model InvitationBatch {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([eventId])
 }
 
 model Invitation {
@@ -536,6 +570,9 @@ model Invitation {
   guest Guest           @relation(fields: [guestId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
+
+  @@index([batchId])
+  @@index([guestId])
 }
 
 // ─────────────────────────────────────────
@@ -563,6 +600,8 @@ model RegistryItem {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
 }
 
 model GiftReceived {
@@ -618,6 +657,8 @@ model WeddingPartyMember {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
 }
 
 // ─────────────────────────────────────────
@@ -744,6 +785,9 @@ model Note {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
+  @@index([userId])
 }
 
 model Announcement {
@@ -778,4 +822,6 @@ model WebsiteSection {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([weddingId])
 }

@@ -11,7 +11,7 @@ export default async function EventVendorsPage({ params }: { params: { eventId: 
     where: { id: params.eventId },
     include: {
       vendors: {
-        include: { communications: { orderBy: { date: "desc" } } },
+        include: { communications: { orderBy: { date: "desc" }, take: 5 } },
         orderBy: { createdAt: "desc" },
       },
     },
