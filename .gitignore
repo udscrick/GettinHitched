@@ -28,6 +28,7 @@ apps/web/public/uploads/*
 .turbo
 coverage
 .vercel
+*.tsbuildinfo
 
 # expo
 apps/mobile/.expo

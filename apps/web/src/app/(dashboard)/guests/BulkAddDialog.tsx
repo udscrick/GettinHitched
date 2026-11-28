@@ -158,7 +158,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
         : await bulkCreateGuests(eventId, namedRows.map(({ _id: _unused, ...row }) => ({
           ...row, email: row.email.trim() || undefined, phone: row.phone.trim() || undefined,
         })))
-      if (result.error) { setSubmitError(result.error); return }
+      if (!("created" in result)) { setSubmitError(result.error); return }
 
       toast.success(`${result.created} guest${result.created === 1 ? "" : "s"} added`)
       if (result.errors?.length) toast.warning(`${result.errors.length} invalid row${result.errors.length === 1 ? " was" : "s were"} skipped`)
