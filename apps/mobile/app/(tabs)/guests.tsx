@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Alert, FlatList, Text, View } from "react-native"
 import { Redirect, Stack, useLocalSearchParams } from "expo-router"
-import { GUEST_LIST_FILTERS, RSVP_OPTIONS, guestMatchesFilter, normalizeRsvp, rsvpLabel } from "@gettinhitched/types"
+import { GUEST_LIST_FILTERS, RSVP_OPTIONS, guestMatchesFilter, normalizeRsvp, parseBulkGuestNames, rsvpLabel } from "@gettinhitched/types"
 import { useApp } from "../../contexts/AppContext"
 import { guestsApi, type Guest } from "../../lib/api"
 import { Action, EventPicker, Field, FormSheet, Loading, colors, ui, useFocusedData } from "../../components/planning"
@@ -18,6 +18,9 @@ export default function GuestsScreen() {
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState(initialFilter ?? "all")
   const [filterOpen, setFilterOpen] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkNames, setBulkNames] = useState("")
+  const bulkCount = parseBulkGuestNames(bulkNames).length
   const [editing, setEditing] = useState<Guest | null>(null)
   const [open, setOpen] = useState(add === "1")
   const [details, setDetails] = useState(false)
@@ -55,6 +58,20 @@ export default function GuestsScreen() {
       else await guestsApi.create(eventId, payload)
       setMessage(editing ? "Guest updated." : "Guest added.")
       setOpen(false)
+      reload()
+    } catch (failure) { setFormError((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  async function saveBulkGuests() {
+    if (!eventId || !bulkCount || busy) return
+    setBusy(true)
+    setFormError("")
+    try {
+      const { created } = await guestsApi.bulkAddNames(eventId, bulkNames)
+      setMessage(`${created} guest${created === 1 ? "" : "s"} added.`)
+      setBulkOpen(false)
+      setBulkNames("")
       reload()
     } catch (failure) { setFormError((failure as Error).message) }
     finally { setBusy(false) }
@@ -109,7 +126,12 @@ export default function GuestsScreen() {
               {data && <Text style={ui.text}>{guests.length} guests</Text>}
             </View>
             {!scopedId && <EventPicker events={events} selected={eventId} onSelect={id => { setActiveEventId(id); setMessage(""); setSearch(""); setFilter("all") }} />}
-            {canEdit && eventId && <Action title="Add guest" onPress={() => openForm(null)} />}
+            {canEdit && eventId && (
+              <View style={[ui.row, { alignItems: "stretch" }]}>
+                <View style={{ flex: 1 }}><Action title="Add guest" onPress={() => openForm(null)} /></View>
+                <View style={{ flex: 1 }}><Action title="Bulk add guests" variant="secondary" onPress={() => { setFormError(""); setBulkOpen(true) }} /></View>
+              </View>
+            )}
             {message ? <Text accessibilityLiveRegion="polite" style={[ui.text, { color: colors.green }]}>{message}</Text> : null}
             {eventId && <>
               <Field label="Search guests" value={search} onChangeText={setSearch} placeholder="Type a guest’s name" />
@@ -152,6 +174,18 @@ export default function GuestsScreen() {
         </>}
         {formError ? <Text accessibilityRole="alert" style={ui.error}>{formError}</Text> : null}
         <Action title={busy ? "Saving…" : "Save guest"} onPress={save} disabled={busy} />
+      </FormSheet>
+      <FormSheet open={bulkOpen && canEdit && Boolean(eventId)} title="Bulk add guests" busy={busy} onCancel={() => setBulkOpen(false)}>
+        <Text style={ui.text}>Type or paste one guest per line. A single name is fine.</Text>
+        <Field label="Guest names" multiline value={bulkNames} editable={!busy}
+          placeholder={"Anita Rao\nSameer Shah\nLeela"} style={{ minHeight: 180, textAlignVertical: "top" }}
+          onChangeText={value => { setBulkNames(value); setFormError("") }} />
+        <Text style={ui.text} accessibilityLiveRegion="polite">
+          {bulkCount > 0 ? `${bulkCount} guest${bulkCount === 1 ? "" : "s"} ready to add` : "No guest names entered"}
+        </Text>
+        {formError ? <Text accessibilityRole="alert" style={ui.error}>{formError}</Text> : null}
+        <Action title={busy ? "Adding…" : bulkCount ? `Add ${bulkCount} guest${bulkCount === 1 ? "" : "s"}` : "Add guests"}
+          onPress={saveBulkGuests} disabled={busy || bulkCount === 0} />
       </FormSheet>
       <FormSheet open={Boolean(rsvpGuest) && canEdit} title="Update RSVP" busy={busy} onCancel={() => setRsvpGuest(null)}>
         {rsvpGuest && <Text style={ui.text}>{nameOf(rsvpGuest)}</Text>}

@@ -169,3 +169,72 @@ export function normalizeFamilyPhone(value: string) {
 export function hasRecordedPayment(status: string) {
   return status === "PAID" || status === "ADVANCE_GIVEN"
 }
+
+export function parseBulkGuestNames(text: string) {
+  return text.split(/\r\n|[\n\r\u2028\u2029]/).flatMap(line => {
+    const name = line.trim()
+    if (!name) return []
+    const [firstName, ...lastName] = name.split(/\s+/)
+    return [{ firstName, lastName: lastName.join(" ") }]
+  })
+}
+
+export type WeddingExpense = {
+  id: string
+  eventId: string
+  eventName: string
+  title: string
+  amount: string
+  currency: string
+  paidBy: string | null
+  paymentStatus: string
+  category: string | null
+  date: string
+}
+
+export type WeddingExpenses = {
+  currency: string
+  role: string
+  events: { id: string; name: string }[]
+  expenses: WeddingExpense[]
+}
+
+export function expensePayerName(value: string | null) {
+  return value?.trim().replace(/\s+/g, " ") || null
+}
+
+export function paidTotalsByPerson(expenses: WeddingExpense[]) {
+  const groups = new Map<string | null, { payer: string | null; expenses: WeddingExpense[] }>()
+
+  for (const expense of expenses) {
+    if (!hasRecordedPayment(expense.paymentStatus)) continue
+    const payer = expensePayerName(expense.paidBy)
+    const key = payer?.toLowerCase() ?? null
+    const group = groups.get(key)
+    if (group) group.expenses.push(expense)
+    else groups.set(key, { payer, expenses: [expense] })
+  }
+
+  return Array.from(groups.values(), group => ({
+    payer: group.payer,
+    totals: expenseTotalsByCurrency(group.expenses),
+  })).sort((left, right) => {
+    if (!left.payer) return right.payer ? 1 : 0
+    if (!right.payer) return -1
+    return left.payer.localeCompare(right.payer)
+  })
+}
+
+export function searchWeddingExpenses(expenses: WeddingExpense[], search: string) {
+  const term = search.trim().toLowerCase()
+  if (!term) return expenses
+  return expenses.filter(expense =>
+    [expense.title, expense.eventName, expensePayerName(expense.paidBy), expense.category].some(value => value?.toLowerCase().includes(term))
+  )
+}
+
+export const EXPENSE_PAYMENT_LABELS: Record<string, string> = {
+  PENDING: "Payment pending",
+  ADVANCE_GIVEN: "Advance paid",
+  PAID: "Paid",
+}

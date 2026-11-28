@@ -3,24 +3,25 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarDays, Ellipsis, Mail } from "lucide-react"
+import { CalendarDays, Ellipsis, Mail, Receipt } from "lucide-react"
 import { Dialog, DialogHeader, DialogTitle, DialogTrigger, SheetContent } from "@/components/ui/dialog"
 import { NAV_SECTIONS } from "@/lib/constants/nav"
 import { cn } from "@/lib/utils"
 
 const links = [
   { title: "Events", href: "/events", icon: CalendarDays },
+  { title: "Expenses", href: "/expenses", icon: Receipt },
   { title: "Invitations", href: "/invitations", icon: Mail },
 ]
 
-const itemClass = "flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-center text-sm font-semibold text-[#594340] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#642f39]"
+const itemClass = "flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-center text-[13px] min-[360px]:text-sm font-semibold text-[#594340] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#642f39]"
 
 export function MobileNav() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
 
   return (
-    <nav aria-label="Main navigation" className="grid shrink-0 grid-cols-3 gap-1 border-t bg-card px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
+    <nav aria-label="Main navigation" className="grid shrink-0 grid-cols-4 gap-1 border-t bg-card px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
       {links.map(({ title, href, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(href + "/")
         return (

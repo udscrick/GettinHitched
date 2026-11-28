@@ -4,6 +4,7 @@ import { getCodeAuditActor } from "@/lib/auth"
 const operations: Record<string, string> = {
   create: "Added",
   createMany: "Added",
+  createManyAndReturn: "Added",
   update: "Updated",
   updateMany: "Updated",
   upsert: "Saved",
@@ -30,19 +31,24 @@ export const db = client.$extends({
 
         return client.$transaction(async tx => {
           // Run the original model operation and its audit record in the same transaction.
-          const delegates = tx as unknown as Record<string, Record<string, (args: unknown) => Promise<Record<string, unknown>>>>
+          type RecordData = Record<string, unknown>
+          const delegates = tx as unknown as Record<string, Record<string, (args: unknown) => Promise<RecordData | RecordData[]>>>
           const result = await delegates[delegateName][operation](args)
-          if (result?.count === 0 && (operation === "createMany" || operation === "updateMany" || operation === "deleteMany")) return result
+          if (!Array.isArray(result) && result?.count === 0 && (operation === "createMany" || operation === "updateMany" || operation === "deleteMany")) {
+            return result
+          }
 
-          const name = [result?.firstName ?? data.firstName, result?.lastName ?? data.lastName]
-            .filter(value => typeof value === "string").join(" ").trim()
-          const target = [result?.title, result?.name, name || undefined, data.title, data.name, result?.id, input.where?.id]
-            .find(value => typeof value === "string" && value.trim().length > 0)
           const fields = Object.keys(data).filter(field =>
             data[field] !== undefined && !/hash|token|secret|password|(^id$|Id$)|^updatedAt$|^rsvpRespondedAt$/.test(field)
           )
-          await tx.weddingActivity.create({
-            data: {
+          const records = Array.isArray(result) ? result : [result]
+          const activity = records.map(record => {
+            const name = [record?.firstName ?? data.firstName, record?.lastName ?? data.lastName]
+              .filter(value => typeof value === "string").join(" ").trim()
+            const target = [record?.title, record?.name, name || undefined, data.title, data.name, record?.id, input.where?.id]
+              .find(value => typeof value === "string" && value.trim().length > 0)
+
+            return {
               weddingId: actor.weddingId,
               actorId: actor.id,
               actorName: actor.name,
@@ -50,8 +56,9 @@ export const db = client.$extends({
               resource: model,
               target: typeof target === "string" ? target.slice(0, 160) : undefined,
               fields,
-            },
+            }
           })
+          if (activity.length > 0) await tx.weddingActivity.createMany({ data: activity })
           return result
         })
       },

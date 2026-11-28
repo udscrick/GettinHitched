@@ -158,7 +158,12 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
     <section aria-labelledby="guest-heading" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 id="guest-heading" className="text-2xl font-bold">Guest list</h2><p className="text-base text-muted-foreground">{guests.length} guests</p></div>
-        {canEdit && <Button variant="action" size="touch" onClick={() => openForm(null)}><Plus /> Add guest</Button>}
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="action" size="touch" onClick={() => openForm(null)}><Plus /> Add guest</Button>
+            <Button variant="outline" size="touch" onClick={() => setBulkOpen(true)}><Rows3 /> Bulk add guests</Button>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
@@ -182,7 +187,6 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
             <option value="">All RSVPs</option>
             {RSVP_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select></label>
-          {canEdit && <Button variant="outline" size="touch" onClick={() => setBulkOpen(true)}><Rows3 /> Add several guests</Button>}
         </div>
       </details>
 

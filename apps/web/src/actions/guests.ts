@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { getEventMember } from "@/lib/event-overview"
 import { Prisma } from "@prisma/client"
+import { parseBulkGuestNames } from "@gettinhitched/types"
 import { guestSchema } from "@/lib/validations/guest"
 
 async function getEventAccess(eventId: string) {
@@ -143,21 +144,41 @@ export async function deleteTable(tableId: string, eventId: string) {
 
 export async function bulkCreateGuests(eventId: string, guests: unknown[]) {
   const member = await getEventAccess(eventId)
-  if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
+  if (!member || member.role === "VIEWER") return { error: "You do not have permission to edit this event." }
+  if (!Array.isArray(guests) || guests.length === 0) return { error: "Enter at least one guest name." }
 
-  let created = 0
+  const entries: Prisma.GuestCreateManyInput[] = []
   const errors: string[] = []
+  const now = new Date()
 
-  for (const g of guests) {
-    const parsed = guestSchema.safeParse(g)
+  for (let index = 0; index < guests.length; index++) {
+    const parsed = guestSchema.safeParse(guests[index])
     if (!parsed.success) {
-      errors.push(parsed.error.errors[0].message)
+      errors.push(`Row ${index + 1}. ${parsed.error.errors[0].message}`)
       continue
     }
-    await db.guest.create({ data: { eventId, ...parsed.data } })
-    created++
+    if ((parsed.data.groupId || parsed.data.tableId) && !await guestLinksValid(eventId, parsed.data)) {
+      errors.push(`Row ${index + 1}. Choose a group or table for this event.`)
+      continue
+    }
+    entries.push({
+      eventId,
+      ...parsed.data,
+      rsvpRespondedAt: parsed.data.rsvpStatus === "PENDING" ? null : now,
+    })
   }
 
+  if (entries.length === 0) return { error: errors[0] ?? "Enter at least one guest name." }
+
+  const created = await db.guest.createManyAndReturn({
+    data: entries,
+    select: { id: true, firstName: true, lastName: true },
+  })
   refreshGuests(eventId)
-  return { success: true, created, errors }
+  return { success: true, created: created.length, errors }
+}
+
+export async function bulkAddGuestNames(eventId: string, text: unknown) {
+  if (typeof text !== "string") return { error: "Enter one guest name per line." }
+  return bulkCreateGuests(eventId, parseBulkGuestNames(text))
 }

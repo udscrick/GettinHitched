@@ -1,16 +1,13 @@
 import { useState } from "react"
 import { Alert, ScrollView, Text, View } from "react-native"
 import { Redirect, Stack, useLocalSearchParams } from "expo-router"
-import { expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
+import { EXPENSE_PAYMENT_LABELS, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
 import { useApp } from "../../contexts/AppContext"
 import { budgetApi, type Expense } from "../../lib/api"
-import { Action, EventPicker, Field, FormSheet, Loading, colors, ui, useFocusedData } from "../../components/planning"
+import { Action, Field, FormSheet, Loading, colors, ui, useFocusedData } from "../../components/planning"
+import { AllExpensesScreen } from "../../components/AllExpensesScreen"
 
-const statuses = {
-  PENDING: "Payment pending",
-  ADVANCE_GIVEN: "Advance paid",
-  PAID: "Paid",
-}
+const statuses = EXPENSE_PAYMENT_LABELS
 const initial = { title: "", amount: "", categoryId: "", paidBy: "", vendorName: "", expenseDate: "", notes: "", paymentStatus: "PENDING" }
 
 function money(amount: string | number, currency: string) {
@@ -18,13 +15,16 @@ function money(amount: string | number, currency: string) {
 }
 
 export default function ExpensesScreen() {
-  const { eventId: scopedId, add } = useLocalSearchParams<{ eventId?: string; add?: string }>()
-  const { user, isLoading, wedding, events, activeEventId, setActiveEventId, role } = useApp()
-  const eventId = scopedId ?? activeEventId
+  const { eventId, add } = useLocalSearchParams<{ eventId?: string; add?: string }>()
+  return eventId ? <EventExpensesScreen key={eventId} eventId={eventId} startAdding={add === "1"} /> : <AllExpensesScreen />
+}
+
+function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startAdding: boolean }) {
+  const { user, isLoading, wedding, events, role } = useApp()
   const event = events.find(item => item.id === eventId)
   const { data, error, loading, reload } = useFocusedData(user ? eventId : null, budgetApi.get)
   const [edit, setEdit] = useState<Expense | null>(null)
-  const [open, setOpen] = useState(add === "1")
+  const [open, setOpen] = useState(startAdding)
   const [details, setDetails] = useState(false)
   const [form, setForm] = useState(initial)
   const [formError, setFormError] = useState("")
@@ -60,7 +60,7 @@ export default function ExpensesScreen() {
   }
 
   async function save() {
-    if (!eventId || busy) return
+    if (busy) return
     if (!form.title.trim()) { setFormError("Enter an expense name."); return }
     const amount = normalizeExpenseAmount(form.amount)
     if (!amount) { setFormError("Enter an amount greater than 0."); return }
@@ -81,7 +81,6 @@ export default function ExpensesScreen() {
   }
 
   function remove(expense: Expense) {
-    if (!eventId) return
     Alert.alert("Remove expense?", `${expense.title} will be removed from this event.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: async () => {
@@ -92,7 +91,7 @@ export default function ExpensesScreen() {
   }
 
   async function saveCategory() {
-    if (!eventId || busy) return
+    if (busy) return
     if (!categoryName.trim()) { setFormError("Enter a category name."); return }
     setBusy(true)
     setFormError("")
@@ -107,16 +106,14 @@ export default function ExpensesScreen() {
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
-      {scopedId && <Stack.Screen options={{ title: "Expenses", headerBackTitle: "Event plan" }} />}
+      <Stack.Screen options={{ title: "Expenses", headerBackTitle: "Event plan" }} />
       <View style={ui.hero}>
         <Text accessibilityRole="header" style={ui.heading}>Expenses</Text>
         {event && <Text style={ui.text}>{event.name}</Text>}
       </View>
-      {!scopedId && <EventPicker events={events} selected={eventId} onSelect={id => { setActiveEventId(id); setMessage("") }} />}
-      {canEdit && eventId && <Action title="Add expense" onPress={() => selectExpense(null)} />}
+      {canEdit && <Action title="Add expense" onPress={() => selectExpense(null)} />}
       {message ? <Text accessibilityLiveRegion="polite" style={[ui.text, { color: colors.green }]}>{message}</Text> : null}
       <Loading loading={loading} error={error} retry={reload} />
-      {!eventId && <View style={ui.card}><Text style={ui.text}>Open an event before recording expenses.</Text></View>}
       {data && (
         <View style={ui.card}>
           <Text style={ui.text}>Total recorded</Text>
@@ -139,8 +136,8 @@ export default function ExpensesScreen() {
           {canEdit && <View style={ui.row}><Action title="Edit expense" variant="secondary" onPress={() => selectExpense(expense)} /><Action title="Remove" variant="danger" onPress={() => remove(expense)} /></View>}
         </View>
       ))}
-      {canEdit && eventId && <Action title="Add category" variant="secondary" onPress={() => { setFormError(""); setCategoryName(""); setCategoryOpen(true) }} />}
-      <FormSheet open={open && canEdit && Boolean(eventId)} title={edit ? "Edit expense" : "Add expense"} busy={busy} onCancel={() => setOpen(false)}>
+      {canEdit && <Action title="Add category" variant="secondary" onPress={() => { setFormError(""); setCategoryName(""); setCategoryOpen(true) }} />}
+      <FormSheet open={open && canEdit} title={edit ? "Edit expense" : "Add expense"} busy={busy} onCancel={() => setOpen(false)}>
         <Field label="Expense name" autoFocus={!edit} placeholder="Venue deposit" value={form.title} onChangeText={value => change("title", value)} />
         <Field label={`Amount (${edit?.currency ?? currency})`} placeholder="0.00" keyboardType="decimal-pad" value={form.amount} onChangeText={value => change("amount", value)} />
         <Action title={details ? "Hide details" : "More details"} variant="secondary" selected={details} onPress={() => setDetails(current => !current)} />

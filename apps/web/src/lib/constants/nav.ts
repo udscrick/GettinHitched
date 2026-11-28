@@ -12,6 +12,7 @@ import {
   Mail,
   BookHeart,
   History,
+  Receipt,
 } from "lucide-react"
 
 export const NAV_SECTIONS = [
@@ -20,6 +21,7 @@ export const NAV_SECTIONS = [
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Events", href: "/events", icon: Calendar },
+      { label: "Expenses", href: "/expenses", icon: Receipt },
     ],
   },
   // {

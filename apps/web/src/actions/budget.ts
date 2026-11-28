@@ -34,6 +34,7 @@ function expenseData({ expenseDate, categoryId, vendorId, ...data }: Partial<Exp
 function refreshExpenses(eventId: string) {
   revalidatePath(`/events/${eventId}`)
   revalidatePath(`/events/${eventId}/budget`)
+  revalidatePath("/expenses")
   revalidatePath("/activity")
 }
 

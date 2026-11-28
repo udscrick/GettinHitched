@@ -1,4 +1,4 @@
-import type { AccessCodesList, EventOverview, NewAccessCode, WeddingActivityItem } from "@gettinhitched/types"
+import type { AccessCodesList, EventOverview, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
 
@@ -99,6 +99,8 @@ export const guestsApi = {
     request<{ guests: Guest[] }>(`/api/events/${eventId}/guests`),
   create: (eventId: string, data: Partial<Guest>) =>
     request<{ guest: Guest }>(`/api/events/${eventId}/guests`, { method: "POST", body: JSON.stringify(data) }),
+  bulkAddNames: (eventId: string, names: string) =>
+    request<{ created: number }>(`/api/events/${eventId}/guests/bulk`, { method: "POST", body: JSON.stringify({ names }) }),
   update: (eventId: string, id: string, data: Partial<Guest>) =>
     request<{ guest: Guest }>(`/api/events/${eventId}/guests`, { method: "PUT", body: JSON.stringify({ id, ...data }) }),
   delete: (eventId: string, id: string) =>
@@ -106,6 +108,8 @@ export const guestsApi = {
 }
 
 // ── Budget ────────────────────────────────────────────────────────────────
+export const expensesApi = { list: () => request<WeddingExpenses>("/api/expenses") }
+
 export const budgetApi = {
   get: (eventId: string) =>
     request<{ categories: ExpenseCategory[]; expenses: Expense[] }>(`/api/events/${eventId}/budget`),

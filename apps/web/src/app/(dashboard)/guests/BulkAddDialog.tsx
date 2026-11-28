@@ -4,15 +4,16 @@ import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import Papa from "papaparse"
-import { bulkCreateGuests } from "@/actions/guests"
+import { parseBulkGuestNames } from "@gettinhitched/types"
+import { bulkAddGuestNames, bulkCreateGuests } from "@/actions/guests"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Dialog,
-  DialogContent,
+  SheetContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Plus, Download, Upload } from "lucide-react"
@@ -96,7 +97,9 @@ interface Props {
 
 export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props) {
   const router = useRouter()
-  const [tab, setTab] = useState<"grid" | "csv">("grid")
+  const [tab, setTab] = useState<"names" | "grid" | "csv">("names")
+  const [names, setNames] = useState("")
+  const [submitError, setSubmitError] = useState("")
   const [rows, setRows] = useState<RowData[]>(() => makeRows(5))
   const [csvText, setCsvText] = useState("")
   const [csvRows, setCsvRows] = useState<RowData[]>([])
@@ -142,84 +145,87 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
     URL.revokeObjectURL(url)
   }
 
-  async function handleSubmit() {
-    const source = tab === "grid" ? rows : csvRows
-    const valid = source.filter((r) => r.firstName.trim() && r.lastName.trim())
+  const activeRows = tab === "grid" ? rows : csvRows
+  const namedRows = activeRows.filter(row => row.firstName.trim())
+  const validCount = tab === "names" ? parseBulkGuestNames(names).length : namedRows.length
 
-    if (valid.length === 0) {
-      toast.error("Add at least one guest with first and last name")
-      return
-    }
+  async function handleSubmit() {
+    if (validCount === 0 || loading) return
 
     setLoading(true)
+    setSubmitError("")
     try {
-      const payload = valid.map(({ _id: _unused, ...rest }) => ({
-        ...rest,
-        email: rest.email || undefined,
-        phone: rest.phone || undefined,
-      }))
-      const res = await bulkCreateGuests(eventId, payload)
-      if ("error" in res && res.error) {
-        toast.error(res.error)
-        return
-      }
-      if ("created" in res) {
-        toast.success(`${res.created} guest${res.created !== 1 ? "s" : ""} added!`)
-        if (res.errors?.length) toast.warning(`${res.errors.length} row(s) skipped due to validation errors`)
-      }
+      const result = tab === "names"
+        ? await bulkAddGuestNames(eventId, names)
+        : await bulkCreateGuests(eventId, namedRows.map(({ _id: _unused, ...row }) => ({
+          ...row, email: row.email.trim() || undefined, phone: row.phone.trim() || undefined,
+        })))
+      if (result.error) { setSubmitError(result.error); return }
+
+      toast.success(`${result.created} guest${result.created === 1 ? "" : "s"} added`)
+      if (result.errors?.length) toast.warning(`${result.errors.length} invalid row${result.errors.length === 1 ? " was" : "s were"} skipped`)
       onOpenChange(false)
+      setNames("")
+      setTab("names")
       setRows(makeRows(5))
       setCsvText("")
       setCsvRows([])
       router.refresh()
+    } catch {
+      setSubmitError("We couldn’t add the guests. Please try again.")
     } finally {
       setLoading(false)
     }
   }
 
-  const activeRows = tab === "grid" ? rows : csvRows
-  const validCount = activeRows.filter((r) => r.firstName.trim() && r.lastName.trim()).length
-
-  const tabClass = (t: "grid" | "csv") =>
-    `px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-      tab === t
-        ? "border-[#C9A96E] text-[#C9A96E]"
-        : "border-transparent text-muted-foreground hover:text-foreground"
-    }`
+  const options = [
+    { value: "names", label: "Paste names" },
+    { value: "grid", label: "Spreadsheet" },
+    { value: "csv", label: "CSV import" },
+  ] as const
 
   const selectClass =
     "h-8 text-sm w-full rounded-md border border-input bg-background px-2 focus:outline-none focus:ring-1 focus:ring-ring"
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col gap-0 p-0">
-        <DialogHeader className="px-6 pt-6 pb-0">
-          <DialogTitle className="font-serif">Bulk Add Guests</DialogTitle>
+    <Dialog open={open} onOpenChange={value => { if (!loading) onOpenChange(value) }}>
+      <SheetContent className={`flex min-w-0 flex-col gap-3 ${tab === "names" ? "sm:max-w-lg" : "sm:max-w-5xl"}`}>
+        <DialogHeader className="pr-10">
+          <DialogTitle>Bulk add guests</DialogTitle>
+          <DialogDescription>Import guests into this event.</DialogDescription>
         </DialogHeader>
 
-        {/* Tabs */}
-        <div className="flex gap-0 border-b px-6 mt-4">
-          <button className={tabClass("grid")} onClick={() => setTab("grid")}>
-            Spreadsheet
-          </button>
-          <button className={tabClass("csv")} onClick={() => setTab("csv")}>
-            CSV Import
-          </button>
+        <div aria-label="Import method" className="flex flex-wrap gap-1">
+          {options.map(option => (
+            <Button key={option.value} type="button" size="touch" variant={tab === option.value ? "action" : "ghost"}
+              aria-pressed={tab === option.value} disabled={loading} className="px-2 text-sm"
+              onClick={() => { setTab(option.value); setSubmitError("") }}>
+              {option.label}
+            </Button>
+          ))}
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-auto px-6 py-4 min-h-0">
-          {tab === "grid" ? (
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+          {tab === "names" ? (
+            <div className="space-y-2">
+              <label htmlFor="bulk-guest-names" className="block text-base font-semibold">Guest names</label>
+              <p id="bulk-guest-note" className="text-base text-muted-foreground">Type or paste one guest per line. A single name is fine.</p>
+              <Textarea id="bulk-guest-names" aria-describedby="bulk-guest-note"
+                value={names} onChange={event => { setNames(event.target.value); setSubmitError("") }}
+                placeholder={"Anita Rao\nSameer Shah\nLeela"} rows={7}
+                className="min-h-40 text-base" disabled={loading} />
+            </div>
+          ) : tab === "grid" ? (
             <div>
               <p className="text-xs text-muted-foreground mb-3">
-                Fill in rows directly. First Name and Last Name are required. Press Enter on the last row to add another.
+                Fill in rows directly. A first name is required. Press Enter on the last row to add another.
               </p>
               <div className="overflow-x-auto rounded border">
                 <table className="w-full text-sm" style={{ minWidth: 760 }}>
                   <thead>
                     <tr className="bg-muted/50 border-b">
                       <th className="p-2 text-left font-medium text-xs w-[130px]">First Name *</th>
-                      <th className="p-2 text-left font-medium text-xs w-[130px]">Last Name *</th>
+                      <th className="p-2 text-left font-medium text-xs w-[130px]">Last Name</th>
                       <th className="p-2 text-left font-medium text-xs w-[180px]">Email</th>
                       <th className="p-2 text-left font-medium text-xs w-[130px]">Phone</th>
                       <th className="p-2 text-left font-medium text-xs w-[130px]">Side</th>
@@ -383,7 +389,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                         {csvRows.map((r) => (
                           <tr
                             key={r._id}
-                            className={!r.firstName || !r.lastName ? "bg-red-50" : ""}
+                            className={!r.firstName ? "bg-red-50" : ""}
                           >
                             <td className="p-2">
                               {r.firstName || (
@@ -411,24 +417,17 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
           )}
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t flex items-center sm:justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            {validCount > 0
-              ? `${validCount} guest${validCount !== 1 ? "s" : ""} ready to add`
-              : "First + Last Name required for each guest"}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit} disabled={loading || validCount === 0}>
-              {loading
-                ? "Adding..."
-                : `Add ${validCount > 0 ? validCount + " " : ""}Guest${validCount !== 1 ? "s" : ""}`}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
+        {submitError && <p role="alert" className="text-base text-destructive">{submitError}</p>}
+        <p aria-live="polite" className="text-base text-muted-foreground">
+          {validCount > 0 ? `${validCount} guest${validCount === 1 ? "" : "s"} ready to add` : "No guest names entered"}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" size="touch" onClick={() => onOpenChange(false)} disabled={loading}>Cancel</Button>
+          <Button variant="action" size="touch" onClick={handleSubmit} disabled={loading || validCount === 0}>
+            {loading ? "Adding…" : validCount ? `Add ${validCount} guest${validCount === 1 ? "" : "s"}` : "Add guests"}
+          </Button>
+        </div>
+      </SheetContent>
     </Dialog>
   )
 }

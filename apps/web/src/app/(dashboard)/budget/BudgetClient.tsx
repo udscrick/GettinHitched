@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Receipt, Pencil, Trash2, SlidersHorizontal } from "lucide-react"
 import { toast } from "sonner"
-import { expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
+import { EXPENSE_PAYMENT_LABELS, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
 import { createExpense, updateExpense, deleteExpense, createCategory } from "@/actions/budget"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,11 +14,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle, SheetContent } fr
 import { Progress } from "@/components/ui/progress"
 import { formatCurrency, formatDateShort, parseAmount } from "@/lib/utils"
 
-const statuses = {
-  PENDING: "Payment pending",
-  ADVANCE_GIVEN: "Advance paid",
-  PAID: "Paid",
-}
+const statuses = EXPENSE_PAYMENT_LABELS
 
 type Category = { id: string; name: string; color: string }
 type Expense = {

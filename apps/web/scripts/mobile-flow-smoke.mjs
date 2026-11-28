@@ -80,11 +80,24 @@ assert((await request("/api/activity", { token: owner })).activity.some(item => 
 await request(`/api/settings/access-codes?id=${family.id}&kind=family`, { method: "DELETE", token: owner })
 await request("/api/mobile/auth/me", { token: returning.token, status: 401 })
 await request("/api/mobile/auth/login", { method: "POST", data: { phone, code: family.code }, status: 401 })
+const bulkGuestPath = `/api/events/${other.id}/guests/bulk`
 const rotated = await request("/api/settings/access-codes", { method: "POST", token: owner, data: { kind: "family" }, status: 201 })
 assert.notEqual(rotated.code, family.code)
 const rotatedLogin = await familyLogin({ phone, code: rotated.code })
 assert.equal((await request("/api/mobile/auth/me", { token: rotatedLogin.token })).user.id, firstProfile.user.id)
 await request("/api/mobile/auth/me", { token: firstSignIn.token, status: 401 })
+
+const imported = await request(bulkGuestPath, {
+  method: "POST", token: rotatedLogin.token, data: { names: "  Anil Kapoor\r\n\r\n  Leela \n Mira Devi Rao " },
+})
+assert.equal(imported.created, 3)
+const bulkList = await request(`/api/events/${other.id}/guests`, { token: rotatedLogin.token })
+assert(bulkList.guests.some(item => item.firstName === "Leela" && item.lastName === ""))
+assert(bulkList.guests.some(item => item.firstName === "Mira" && item.lastName === "Devi Rao"))
+await request(bulkGuestPath, { method: "POST", token: rotatedLogin.token, data: { names: " \n " }, status: 400 })
+const bulkActivity = await request("/api/activity", { token: owner })
+assert(bulkActivity.activity.some(item => item.actorName === "Meena Rao" && item.action === "Added" && item.target === "Anil Kapoor"))
+assert(bulkActivity.activity.some(item => item.actorName === "Meena Rao" && item.action === "Added" && item.target === "Leela"))
 
 const code = await request("/api/settings/access-codes", { method: "POST", token: owner, data: { name: "Asha Rao" }, status: 201 })
 assert.match(code.code, /^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){2}$/)
@@ -111,6 +124,13 @@ assert.equal(expense.amount, "1234.50")
 assert.equal(expense.currency, "INR")
 const { expense: edited } = await request(budgetPath, { method: "PUT", token: editor, data: { id: expense.id, paymentStatus: "PAID" } })
 assert.equal(edited.paymentStatus, "PAID")
+
+await request(`/api/events/${other.id}/budget`, {
+  method: "POST", token: editor, data: { title: "Reception music", amount: "25", currency: "USD", paymentStatus: "ADVANCE_GIVEN", paidBy: "Asha Rao" },
+})
+const master = await request("/api/expenses", { token: editor })
+assert.deepEqual(master.expenses.map(item => item.eventName).sort(), ["Reception", "Wedding Ceremony"])
+assert(master.expenses.some(item => item.currency === "USD" && item.paidBy === "Asha Rao" && item.paymentStatus === "ADVANCE_GIVEN"))
 
 const { guest } = await request(guestPath, { method: "POST", token: editor, data: { firstName: "Bela" } })
 assert.equal(guest.inviteSent, false)
