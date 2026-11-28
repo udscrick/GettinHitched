@@ -44,6 +44,31 @@ assert.equal(firstProfile.user.name, "Meena Rao")
 assert.equal(firstProfile.role, "EDITOR")
 assert.equal(firstProfile.wedding.id, firstProfile.events[0].weddingId)
 
+const csrf = await fetch(new URL("/api/auth/csrf", base))
+assert.equal(csrf.status, 200)
+const { csrfToken } = await csrf.json()
+const csrfCookies = csrf.headers.getSetCookie()
+assert.equal(csrfCookies.filter(cookie => cookie.startsWith("authjs.csrf-token=")).length, 1)
+const browserSignIn = await fetch(new URL("/api/auth/callback/family-code", base), {
+  method: "POST",
+  headers: {
+    Cookie: csrfCookies.map(cookie => cookie.split(";")[0]).join("; "),
+    "Content-Type": "application/x-www-form-urlencoded",
+    "X-Auth-Return-Redirect": "1",
+  },
+  body: new URLSearchParams({ phone, code: family.code, csrfToken, callbackUrl: "/events" }),
+})
+assert.equal(browserSignIn.status, 200)
+assert.equal(new URL((await browserSignIn.json()).url, base).pathname, "/events")
+const sessionCookie = browserSignIn.headers.getSetCookie().find(cookie => cookie.startsWith("authjs.session-token="))
+assert(sessionCookie)
+const remembered = await fetch(new URL("/sign-in", base), {
+  headers: { Cookie: sessionCookie.split(";")[0] },
+  redirect: "manual",
+})
+assert.equal(remembered.status, 307)
+assert.equal(new URL(remembered.headers.get("location"), base).pathname, "/events")
+
 const returning = await familyLogin({ phone: "+91 98765-43211", code: family.code, name: "Different name" })
 assert.equal((await request("/api/mobile/auth/me", { token: returning.token })).user.id, firstProfile.user.id)
 const { guest: familyGuest } = await request(`/api/events/${other.id}/guests`, {

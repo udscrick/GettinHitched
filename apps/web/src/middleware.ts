@@ -12,7 +12,6 @@ export default auth((req) => {
     nextUrl.pathname.startsWith("/sign-up")
   const isPublicRoute = nextUrl.pathname.startsWith("/w/") ||
     nextUrl.pathname.startsWith("/api/public") ||
-    nextUrl.pathname.startsWith("/api/auth") ||
     nextUrl.pathname.startsWith("/invite/") ||
     nextUrl.pathname === "/api/register"
   const isMobileAuthRoute = ["/api/mobile/auth/login", "/api/mobile/auth/register", "/api/mobile/auth/options"].includes(nextUrl.pathname)
@@ -36,5 +35,6 @@ export default auth((req) => {
 })
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // Auth.js owns the cookies on these routes. Running session middleware there adds a second CSRF cookie.
+  matcher: ["/((?!api/auth/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 }
