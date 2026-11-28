@@ -1,10 +1,9 @@
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { redirect, notFound } from "next/navigation"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import { ArrowLeft, CalendarDays, MapPin } from "lucide-react"
 import { format } from "date-fns"
-import { getEventMember } from "@/lib/event-overview"
 
 export default async function EventLayout({
   children, params,
@@ -14,11 +13,8 @@ export default async function EventLayout({
 }) {
   const session = await auth()
   if (!session?.user?.id) redirect("/sign-in")
-  const member = await getEventMember(params.eventId, session.user.id)
-  if (!member) notFound()
-
   const event = await db.event.findUnique({
-    where: { id: params.eventId },
+    where: { id: params.eventId, wedding: { members: { some: { userId: session.user.id } } } },
     select: { name: true, date: true, startTime: true, location: true },
   })
   if (!event) notFound()

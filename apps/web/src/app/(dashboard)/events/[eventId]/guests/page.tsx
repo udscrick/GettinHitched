@@ -11,14 +11,21 @@ export default async function EventGuestsPage({ params, searchParams }: {
 }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
-  const member = await getEventMember(params.eventId, session.user.id)
+  const userId = session.user.id
+  const [member, guests] = await Promise.all([
+    getEventMember(params.eventId, userId),
+    db.guest.findMany({
+      where: { eventId: params.eventId, event: { wedding: { members: { some: { userId } } } } },
+      select: {
+        id: true, eventId: true, firstName: true, lastName: true, email: true, phone: true, side: true,
+        rsvpStatus: true, dietaryRestriction: true, dietaryNotes: true, isChild: true, notes: true, address: true,
+        table: { select: { name: true } }, ...guestInviteFields,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ])
   if (!member) notFound()
 
-  const guests = await db.guest.findMany({
-    where: { eventId: params.eventId },
-    include: { table: { select: { name: true } }, invitations: guestInviteFields.invitations },
-    orderBy: { createdAt: "desc" },
-  })
   const filter = GUEST_LIST_FILTERS.find(option => option.value === searchParams.filter)?.value ?? "all"
 
   return (

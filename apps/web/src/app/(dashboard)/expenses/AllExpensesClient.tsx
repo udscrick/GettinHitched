@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import { ChevronRight, Plus, Search } from "lucide-react"
 import {
   EXPENSE_PAYMENT_LABELS, expensePayerName, expenseTotalsByCurrency, hasRecordedPayment,

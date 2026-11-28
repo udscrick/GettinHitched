@@ -14,7 +14,7 @@ export default function GuestsScreen() {
   const { user, isLoading, events, activeEventId, setActiveEventId, role } = useApp()
   const eventId = scopedId ?? activeEventId
   const current = events.find(event => event.id === eventId)
-  const { data, error, loading, reload } = useFocusedData(user ? eventId : null, guestsApi.list)
+  const { data, error, loading, refreshing, reload } = useFocusedData(user ? eventId : null, guestsApi.list)
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState(initialFilter ?? "all")
   const [filterOpen, setFilterOpen] = useState(false)
@@ -137,7 +137,7 @@ export default function GuestsScreen() {
               <Field label="Search guests" value={search} onChangeText={setSearch} placeholder="Type a guest’s name" />
               <Action title={`Show: ${GUEST_LIST_FILTERS.find(option => option.value === filter)?.label ?? "All guests"}`} variant="secondary" onPress={() => setFilterOpen(true)} />
             </>}
-            <Loading loading={loading} error={error} retry={reload} />
+            <Loading loading={loading} error={error} retry={reload} refreshing={refreshing} label="Loading guest list…" />
           </View>
         }
         ListEmptyComponent={!eventId ? <View style={ui.card}><Text style={ui.text}>Open an event to manage its guests.</Text></View> : data ? (

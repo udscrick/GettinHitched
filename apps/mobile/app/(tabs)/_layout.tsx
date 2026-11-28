@@ -1,18 +1,12 @@
 import { Tabs, Redirect } from "expo-router"
-import { View, ActivityIndicator } from "react-native"
+import { OpeningApp } from "../../components/planning"
 import { CalendarDays, Users, DollarSign, CheckSquare, MoreHorizontal } from "lucide-react-native"
 import { useApp } from "../../contexts/AppContext"
 
 export default function TabLayout() {
   const { user, wedding, isLoading } = useApp()
 
-  if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#FDF8F5" }}>
-        <ActivityIndicator size="large" color="#C9A96E" />
-      </View>
-    )
-  }
+  if (isLoading) return <OpeningApp />
 
   if (!user) return <Redirect href="/(auth)/sign-in" />
   if (!wedding) return <Redirect href="/onboarding" />

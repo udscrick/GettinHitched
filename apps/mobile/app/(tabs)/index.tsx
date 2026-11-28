@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router"
 import { CalendarDays } from "lucide-react-native"
 import { useApp } from "../../contexts/AppContext"
 import { eventsApi, type WeddingEvent } from "../../lib/api"
-import { Action, Field, FormSheet, Tile, colors, ui } from "../../components/planning"
+import { Action, Field, FormSheet, Loading, Tile, colors, ui } from "../../components/planning"
 
 const emptyForm = { name: "", date: "", location: "" }
 
@@ -20,10 +20,13 @@ export default function EventsScreen() {
   const [error, setError] = useState("")
   const [listError, setListError] = useState("")
 
-  const load = useCallback(() => {
-    refreshEvents().then(() => setListError("")).catch((failure: Error) => setListError(failure.message))
+  const [listLoading, setListLoading] = useState(false)
+  const load = useCallback((force = false) => {
+    if (force) setListLoading(true)
+    refreshEvents(force).then(() => setListError("")).catch((failure: Error) => setListError(failure.message))
+      .finally(() => { if (force) setListLoading(false) })
   }, [refreshEvents])
-  useFocusEffect(load)
+  useFocusEffect(useCallback(() => { load() }, [load]))
 
   function openForm(event: WeddingEvent | null) {
     setEditing(event)
@@ -47,7 +50,7 @@ export default function EventsScreen() {
       if (editing) await eventsApi.update(editing.id, data)
       else await eventsApi.create(data)
       setOpen(false)
-      load()
+      load(true)
     } catch (failure) { setError((failure as Error).message) }
     finally { setBusy(false) }
   }
@@ -56,7 +59,7 @@ export default function EventsScreen() {
     Alert.alert("Delete event?", `${event.name} and its event records will be removed.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete event", style: "destructive", onPress: async () => {
-        try { await eventsApi.delete(event.id); load() }
+        try { await eventsApi.delete(event.id); load(true) }
         catch (failure) { Alert.alert("Couldn’t delete event", (failure as Error).message) }
       } },
     ])
@@ -70,7 +73,7 @@ export default function EventsScreen() {
         <Text style={ui.text}>Choose a wedding function to open its plan.</Text>
       </View>
       {canEdit && <Action title="Add event" variant="secondary" onPress={() => openForm(null)} />}
-      {listError ? <View style={ui.card}><Text accessibilityRole="alert" style={ui.error}>{listError}</Text><Action title="Try again" onPress={load} variant="secondary" /></View> : null}
+      <Loading error={listError} loading={false} refreshing={listLoading} retry={() => load(true)} />
       {events.length === 0 && <View style={ui.card}><Text style={ui.label}>No events yet</Text><Text style={ui.text}>{canEdit ? "Add your first wedding function to get started." : "Events will appear here when they are added."}</Text></View>}
       {events.map(event => (
         <View key={event.id} style={{ gap: 5 }}>

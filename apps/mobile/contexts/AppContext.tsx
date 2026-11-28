@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react"
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react"
 import { authApi, weddingApi, eventsApi, setToken, MeUser, Wedding, WeddingEvent } from "../lib/api"
 import { storage } from "../lib/storage"
 
@@ -15,7 +15,7 @@ interface AppContextValue extends AppState {
   signIn: (email: string, password: string) => Promise<void>
   signInWithFamilyCode: (phone: string, code: string, name?: string) => Promise<boolean>
   signInWithCode: (name: string, code: string) => Promise<void>
-  refreshEvents: () => Promise<void>
+  refreshEvents: (force?: boolean) => Promise<void>
   signUp: (name: string, email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   setActiveEventId: (id: string) => void
@@ -35,9 +35,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isLoading: true,
   })
 
+  const lastEventsRead = useRef(0)
+  const sessionGeneration = useRef(0)
+
   const loadFromToken = useCallback(async (token: string) => {
+    const generation = ++sessionGeneration.current
     setToken(token)
     const { user, wedding, events, role } = await authApi.me()
+    if (generation !== sessionGeneration.current) return
+    lastEventsRead.current = Date.now()
     setState({
       user,
       wedding,
@@ -92,8 +98,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await startSession(token)
   }
 
-  const refreshEvents = useCallback(async () => {
+  const refreshEvents = useCallback(async (force = false) => {
+    if (!force && Date.now() - lastEventsRead.current < 15_000) return
+    const generation = sessionGeneration.current
     const { events } = await eventsApi.list()
+    if (generation !== sessionGeneration.current) return
+    lastEventsRead.current = Date.now()
     setState(current => ({
       ...current,
       events,
@@ -107,6 +117,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signOut = async () => {
+    sessionGeneration.current++
+    lastEventsRead.current = 0
     await storage.clearToken()
     setToken(null)
     setState({
@@ -129,6 +141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setWedding = (wedding: Wedding) => {
+    lastEventsRead.current = 0
     setState(s => ({ ...s, wedding, role: s.role ?? "OWNER" }))
   }
 

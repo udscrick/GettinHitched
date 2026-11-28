@@ -1,12 +1,17 @@
-import { hasRsvpReply, type EventOverview } from "@gettinhitched/types"
+import { Prisma } from "@prisma/client"
+import { cache } from "react"
+import { RSVP_OPTIONS, type EventOverview } from "@gettinhitched/types"
 import { db } from "@/lib/db"
 
-export function getEventMember(eventId: string, userId: string) {
-  return db.weddingMember.findFirst({
+export const getEventMember = cache((eventId: string, userId: string) =>
+  db.weddingMember.findFirst({
     where: { userId, wedding: { events: { some: { id: eventId } } } },
-    include: { wedding: { select: { currency: true } } },
+    select: { role: true, weddingId: true, wedding: { select: { currency: true } } },
   })
-}
+)
+
+const invitedStatuses = ["SENT", "DELIVERED", "OPENED"]
+const repliedStatuses = [...RSVP_OPTIONS.filter(option => option.value !== "PENDING").map(option => option.value), "CONFIRMED"]
 
 export const guestInviteFields = {
   invitationSentAt: true,
@@ -24,32 +29,41 @@ export function guestInviteState(guest: {
   invitations: { batch: { eventId: string } }[]
 }) {
   const sentInBatch = guest.invitations.some(invitation => invitation.batch.eventId === guest.eventId)
-  const sentManually = Boolean(guest.invitationSentAt) || ["SENT", "DELIVERED", "OPENED"].includes(guest.invitationStatus)
+  const sentManually = Boolean(guest.invitationSentAt) || invitedStatuses.includes(guest.invitationStatus)
   return {
     inviteSent: sentInBatch || sentManually,
     inviteSource: sentInBatch ? "batch" as const : sentManually ? "manual" as const : "none" as const,
   }
 }
 
-export async function getEventOverview(id: string, userId: string): Promise<EventOverview | null> {
-  const event = await db.event.findFirst({
-    where: { id, wedding: { members: { some: { userId } } } },
-    select: {
-      name: true,
-      _count: { select: { expenses: true, vendors: true, tasks: true, venues: true } },
-      guests: { select: { id: true, eventId: true, rsvpStatus: true, ...guestInviteFields } },
-    },
-  })
-  if (!event) return null
-
-  return {
-    name: event.name,
-    guestCount: event.guests.length,
-    invitedCount: event.guests.filter(guest => guestInviteState(guest).inviteSent).length,
-    repliedCount: event.guests.filter(guest => hasRsvpReply(guest.rsvpStatus)).length,
-    expenseCount: event._count.expenses,
-    vendorCount: event._count.vendors,
-    taskCount: event._count.tasks,
-    venueCount: event._count.venues,
-  }
+export async function getEventOverview(id: string, userId: string) {
+  // Count in PostgreSQL so the event screen never transfers guest rows just to count them.
+  const [overview] = await db.$queryRaw<(EventOverview & { role: string })[]>`
+    SELECT event."name", member."role",
+      totals."guestCount", totals."invitedCount", totals."repliedCount",
+      (SELECT COUNT(*)::int FROM "Expense" WHERE "eventId" = event."id") AS "expenseCount",
+      (SELECT COUNT(*)::int FROM "Vendor" WHERE "eventId" = event."id") AS "vendorCount",
+      (SELECT COUNT(*)::int FROM "Task" WHERE "eventId" = event."id") AS "taskCount",
+      (SELECT COUNT(*)::int FROM "Venue" WHERE "eventId" = event."id") AS "venueCount"
+    FROM "Event" event
+    JOIN "WeddingMember" member
+      ON member."weddingId" = event."weddingId" AND member."userId" = ${userId}
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS "guestCount",
+        (COUNT(*) FILTER (WHERE guest."invitationSentAt" IS NOT NULL
+          OR guest."invitationStatus" IN (${Prisma.join(invitedStatuses)})
+          OR EXISTS (
+            SELECT 1 FROM "Invitation" invite
+            JOIN "InvitationBatch" batch ON batch."id" = invite."batchId"
+            WHERE invite."guestId" = guest."id" AND invite."sentAt" IS NOT NULL
+              AND batch."eventId" = event."id" AND batch."type" <> 'SAVE_THE_DATE'
+          )
+        ))::int AS "invitedCount",
+        (COUNT(*) FILTER (WHERE guest."rsvpStatus" IN (${Prisma.join(repliedStatuses)})))::int AS "repliedCount"
+      FROM "Guest" guest
+      WHERE guest."eventId" = event."id"
+    ) totals
+    WHERE event."id" = ${id}
+  `
+  return overview ?? null
 }

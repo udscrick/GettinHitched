@@ -112,7 +112,6 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
       const result = editing ? await updateGuest(editing.id, eventId, data) : await createGuest(eventId, data)
       if (result.error) { setFormError(result.error); return }
       closeForm()
-      router.refresh()
       toast.success(editing ? "Guest updated" : "Guest added")
     } catch { setFormError("We couldn’t save the guest. Please try again.") }
     finally { setBusy(false) }
@@ -125,7 +124,6 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
       const result = await deleteGuest(removing.id, eventId)
       if (result.error) { toast.error(result.error); return }
       setRemoving(null)
-      router.refresh()
       toast.success("Guest removed")
     } catch { toast.error("We couldn’t remove the guest. Please try again.") }
     finally { setBusy(false) }
@@ -136,7 +134,6 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
     try {
       const result = await updateGuestRSVP(id, eventId, status)
       if (result.error) { toast.error(result.error); return }
-      router.refresh()
       toast.success("RSVP updated")
     } catch { toast.error("We couldn’t update the RSVP. Please try again.") }
     finally { setUpdatingStatus(null) }
@@ -148,7 +145,6 @@ export function GuestsClient({ eventId, guests, role, startAdding, startFilter }
       const sent = !guest.inviteSent
       const result = await setGuestInviteSent(guest.id, eventId, sent)
       if (result.error) { toast.error(result.error); return }
-      router.refresh()
       toast.success(sent ? "Invitation marked as sent" : "Invitation marked as not sent")
     } catch { toast.error("We couldn’t update the invitation. Please try again.") }
     finally { setUpdatingStatus(null) }

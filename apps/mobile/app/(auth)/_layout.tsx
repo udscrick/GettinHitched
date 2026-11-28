@@ -1,18 +1,12 @@
 import { Stack } from "expo-router"
 import { Redirect } from "expo-router"
 import { useApp } from "../../contexts/AppContext"
-import { View, ActivityIndicator } from "react-native"
+import { OpeningApp } from "../../components/planning"
 
 export default function AuthLayout() {
   const { user, isLoading } = useApp()
 
-  if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#FDF8F5" }}>
-        <ActivityIndicator size="large" color="#C9A96E" />
-      </View>
-    )
-  }
+  if (isLoading) return <OpeningApp />
 
   if (user) {
     return <Redirect href="/(tabs)/" />

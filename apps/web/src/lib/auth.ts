@@ -1,5 +1,6 @@
 import NextAuth, { CredentialsSignin, type Session } from "next-auth"
 import { headers } from "next/headers"
+import { cache } from "react"
 import Credentials from "next-auth/providers/credentials"
 import Google from "next-auth/providers/google"
 import bcrypt from "bcryptjs"
@@ -137,11 +138,12 @@ function getActiveCodeActor(session: Session, accessCodeId: string) {
     : findActiveFamilyMember(session.user.id, accessCodeId, session.familyCodeVersion)
 }
 
-export async function auth() {
+// React cache shares auth work within a server render. Each request still checks code validity.
+export const auth = cache(async function auth() {
   const session = await readSession()
   if (!session?.accessCodeId) return session
   return await getActiveCodeActor(session, session.accessCodeId) ? session : null
-}
+})
 
 export async function getCodeAuditActor() {
   // Jobs and build-time database calls have no HTTP request.

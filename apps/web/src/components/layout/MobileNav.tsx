@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import { usePathname } from "next/navigation"
 import { CalendarDays, Ellipsis, Mail, Receipt } from "lucide-react"
 import { Dialog, DialogHeader, DialogTitle, DialogTrigger, SheetContent } from "@/components/ui/dialog"

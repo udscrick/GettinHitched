@@ -102,7 +102,6 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
       const result = editing ? await updateExpense(editing.id, eventId, data) : await createExpense(eventId, data)
       if (result.error) { setFormError(result.error); return }
       closeForm()
-      router.refresh()
       toast.success(editing ? "Expense updated" : "Expense added")
     } catch {
       setFormError("We couldn’t save the expense. Please try again.")
@@ -116,7 +115,6 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
       const result = await deleteExpense(removing.id, eventId)
       if (result.error) { toast.error(result.error); return }
       setRemoving(null)
-      router.refresh()
       toast.success("Expense removed")
     } catch { toast.error("We couldn’t remove the expense. Please try again.") }
     finally { setBusy(false) }
@@ -131,7 +129,6 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
       if (result.error) { toast.error(result.error); return }
       setCategoryOpen(false)
       setCategoryName("")
-      router.refresh()
       toast.success("Category added")
     } catch { toast.error("We couldn’t add the category. Please try again.") }
     finally { setBusy(false) }

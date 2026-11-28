@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { NAV_SECTIONS } from "@/lib/constants/nav"

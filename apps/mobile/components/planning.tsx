@@ -94,30 +94,55 @@ export function FormSheet({ open, title, busy, onCancel, children }: {
   )
 }
 
-export function Loading({ error, loading, retry }: { error: string; loading: boolean; retry: () => void }) {
-  if (loading) return <ActivityIndicator size="large" color={colors.accent} accessibilityLabel="Loading" />
+export function Loading({ error, loading, refreshing = false, retry, label = "Loading…" }: {
+  error: string; loading: boolean; refreshing?: boolean; retry: () => void; label?: string
+}) {
+  if (loading || refreshing) {
+    return (
+      <View style={ui.row} accessibilityLiveRegion="polite">
+        <ActivityIndicator size="small" color={colors.accent} accessible={false} />
+        <Text style={ui.text}>{refreshing ? "Updating…" : label}</Text>
+      </View>
+    )
+  }
   if (!error) return null
   return <View style={ui.card}><Text accessibilityRole="alert" style={ui.error}>{error}</Text><Action title="Try again" variant="secondary" onPress={retry} /></View>
 }
 
+export function OpeningApp() {
+  return (
+    <View style={[ui.screen, { alignItems: "center", justifyContent: "center" }]}>
+      <Loading loading error="" retry={() => {}} label="Opening your wedding plan…" />
+    </View>
+  )
+}
+
 export function useFocusedData<T>(key: string | null, load: (key: string) => Promise<T>) {
-  const [result, setResult] = useState<{ key: string; data?: T; error?: string } | null>(null)
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string; refreshing?: boolean } | null>(null)
   const [version, setVersion] = useState(0)
   useFocusEffect(useCallback(() => {
     if (!key) return
     let current = true
-    setResult(previous => previous?.key === key && previous.data !== undefined ? { key, data: previous.data } : null)
+    setResult(previous => ({
+      key,
+      data: previous?.key === key ? previous.data : undefined,
+      refreshing: true,
+    }))
     load(key)
       .then(data => { if (current) setResult({ key, data }) })
-      .catch((error: Error) => { if (current) setResult({ key, error: error.message }) })
+      .catch((error: Error) => {
+        if (current) setResult(previous => ({ key, data: previous?.key === key ? previous.data : undefined, error: error.message }))
+      })
     return () => { current = false }
   }, [key, load, version]))
 
+  const current = result?.key === key ? result : null
   return {
-    data: result?.key === key ? result?.data : undefined,
-    error: result?.key === key ? result?.error ?? "" : "",
-    loading: Boolean(key && result?.key !== key),
-    reload: () => setVersion(current => current + 1),
+    data: current?.data,
+    error: current?.error ?? "",
+    loading: Boolean(key && current?.data === undefined && !current?.error),
+    refreshing: Boolean(current?.data !== undefined && current.refreshing),
+    reload: () => setVersion(value => value + 1),
   }
 }
 

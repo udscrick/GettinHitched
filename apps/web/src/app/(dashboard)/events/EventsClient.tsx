@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import { format } from "date-fns"
 import { Plus, Calendar, Users, ShoppingBag, Pencil, Trash2, MapPin, ChevronRight } from "lucide-react"
 import { toast } from "sonner"

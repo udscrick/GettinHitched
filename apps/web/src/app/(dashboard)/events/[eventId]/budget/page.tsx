@@ -10,20 +10,23 @@ export default async function EventBudgetPage({ params, searchParams }: {
 }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
-  const member = await getEventMember(params.eventId, session.user.id)
-  if (!member) notFound()
-
-  const [event, categories] = await Promise.all([
+  const userId = session.user.id
+  const weddingScope = { members: { some: { userId } } }
+  const [member, event, categories] = await Promise.all([
+    getEventMember(params.eventId, userId),
     db.event.findUnique({
-      where: { id: params.eventId },
+      where: { id: params.eventId, wedding: weddingScope },
       select: {
         eventBudget: true,
         expenses: { include: { category: true, vendor: { select: { name: true } } }, orderBy: { createdAt: "desc" } },
       },
     }),
-    db.expenseCategory.findMany({ where: { weddingId: member.weddingId }, orderBy: { sortOrder: "asc" } }),
+    db.expenseCategory.findMany({
+      where: { wedding: { ...weddingScope, events: { some: { id: params.eventId } } } },
+      orderBy: { sortOrder: "asc" },
+    }),
   ])
-  if (!event) notFound()
+  if (!member || !event) notFound()
 
   return (
     <BudgetClient

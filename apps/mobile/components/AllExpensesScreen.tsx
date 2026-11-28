@@ -17,7 +17,7 @@ function money(value: string | number, currency: string) {
 export function AllExpensesScreen() {
   const { user, isLoading } = useApp()
   const router = useRouter()
-  const { data, error, loading, reload } = useFocusedData(user?.id ?? null, expensesApi.list)
+  const { data, error, loading, refreshing, reload } = useFocusedData(user?.id ?? null, expensesApi.list)
   const [search, setSearch] = useState("")
   const [pickerOpen, setPickerOpen] = useState(false)
   const expenses = data?.expenses ?? []
@@ -49,7 +49,7 @@ export function AllExpensesScreen() {
             {data && data.role !== "VIEWER" && events.length > 0 && (
               <Action title="Add expense" onPress={() => events.length === 1 ? openEvent(events[0].id, true) : setPickerOpen(true)} />
             )}
-            <Loading loading={isLoading || loading} error={error} retry={reload} />
+            <Loading loading={isLoading || loading} error={error} retry={reload} refreshing={refreshing} label="Loading all expenses…" />
             {data && (
               <>
                 <View style={ui.card}>

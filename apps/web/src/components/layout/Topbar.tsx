@@ -13,13 +13,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Heart, LogOut, Settings } from "lucide-react"
-import { signOut, useSession } from "next-auth/react"
+import { signOut } from "next-auth/react"
 import { initials } from "@/lib/utils"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 
-export function Topbar() {
+export function Topbar({ user }: { user: { name?: string | null; email?: string | null; image?: string | null } }) {
   const { wedding } = useWedding()
-  const { data: session } = useSession()
   const days = wedding?.weddingDate ? daysUntil(wedding.weddingDate) : null
 
   return (
@@ -57,9 +56,9 @@ export function Topbar() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-12 w-12 rounded-full p-0" aria-label="Account menu">
               <Avatar className="h-8 w-8">
-                <AvatarImage src={session?.user?.image ?? ""} />
+                <AvatarImage src={user.image ?? ""} />
                 <AvatarFallback className="bg-[#f2e7e2] text-[#642f39]">
-                  {initials(session?.user?.name ?? session?.user?.email ?? "U")}
+                  {initials(user.name ?? user.email ?? "U")}
                 </AvatarFallback>
               </Avatar>
             </Button>
@@ -67,8 +66,8 @@ export function Topbar() {
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>
               <div>
-                <p className="font-medium">{session?.user?.name ?? "User"}</p>
-                <p className="text-xs text-muted-foreground">{session?.user?.email}</p>
+                <p className="font-medium">{user.name ?? "User"}</p>
+                <p className="text-xs text-muted-foreground">{user.email}</p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

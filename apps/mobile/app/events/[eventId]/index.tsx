@@ -10,7 +10,7 @@ export default function EventScreen() {
   const { user, wedding, events, role, isLoading } = useApp()
   const router = useRouter()
   const current = events.find(event => event.id === eventId)
-  const { data, error, loading, reload } = useFocusedData(user && eventId ? eventId : null, eventsApi.overview)
+  const { data, error, loading, refreshing, reload } = useFocusedData(user && eventId ? eventId : null, eventsApi.overview)
   const overview = data?.overview
   const name = overview?.name ?? current?.name ?? "Event"
 
@@ -47,7 +47,7 @@ export default function EventScreen() {
           <View style={{ flex: 1 }}><Action title="Add guest" variant="secondary" onPress={() => open("guests", { add: "1" })} /></View>
         </View>
       )}
-      <Loading loading={loading} error={error} retry={reload} />
+      <Loading loading={loading} error={error} retry={reload} refreshing={refreshing} label="Loading event plan…" />
       {sections.map(({ title, description, icon: Icon, tint, action }) => (
         <Tile key={title} title={title} description={description} tint={tint} icon={<Icon color={colors.accent} size={24} />} onPress={action} />
       ))}

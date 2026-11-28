@@ -1,12 +1,9 @@
 import type { WeddingExpenses } from "@gettinhitched/types"
 import { db } from "@/lib/db"
+import { getWeddingWorkspace } from "@/lib/wedding-workspace"
 
 export async function getWeddingExpenses(userId: string): Promise<WeddingExpenses | null> {
-  const member = await db.weddingMember.findFirst({
-    where: { userId },
-    orderBy: { joinedAt: "asc" },
-    select: { weddingId: true, role: true, wedding: { select: { currency: true } } },
-  })
+  const member = await getWeddingWorkspace(userId)
   if (!member) return null
 
   const [events, expenses] = await Promise.all([

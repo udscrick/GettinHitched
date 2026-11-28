@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import Papa from "papaparse"
 import { parseBulkGuestNames } from "@gettinhitched/types"
@@ -96,7 +95,6 @@ interface Props {
 }
 
 export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props) {
-  const router = useRouter()
   const [tab, setTab] = useState<"names" | "grid" | "csv">("names")
   const [names, setNames] = useState("")
   const [submitError, setSubmitError] = useState("")
@@ -170,7 +168,6 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
       setRows(makeRows(5))
       setCsvText("")
       setCsvRows([])
-      router.refresh()
     } catch {
       setSubmitError("We couldn’t add the guests. Please try again.")
     } finally {

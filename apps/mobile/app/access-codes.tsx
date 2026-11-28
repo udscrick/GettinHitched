@@ -9,7 +9,7 @@ import { Action, Field, Loading, colors, ui, useFocusedData } from "../component
 export default function AccessCodesScreen() {
   const { user, role, isLoading } = useApp()
   const canManage = role === "OWNER" || role === "ADMIN"
-  const { data, error, loading, reload } = useFocusedData(canManage && user ? user.id : null, collaboratorApi.list)
+  const { data, error, loading, refreshing, reload } = useFocusedData(canManage && user ? user.id : null, collaboratorApi.list)
   const [name, setName] = useState("")
   const [issued, setIssued] = useState<(NewAccessCode & { family?: boolean }) | null>(null)
   const [busy, setBusy] = useState(false)
@@ -82,7 +82,7 @@ export default function AccessCodesScreen() {
           )}
           {formError ? <Text accessibilityRole="alert" style={ui.error}>{formError}</Text> : null}
           {message ? <Text accessibilityLiveRegion="polite" style={ui.text}>{message}</Text> : null}
-          <Loading loading={loading} error={error} retry={reload} />
+          <Loading loading={loading} error={error} retry={reload} refreshing={refreshing} label="Loading access codes…" />
           {data?.codes.map(code => (
             <View key={code.id} style={[ui.card, ui.row, { justifyContent: "space-between" }]}>
               <Text style={[ui.label, { flexShrink: 1 }]}>{code.name}</Text>

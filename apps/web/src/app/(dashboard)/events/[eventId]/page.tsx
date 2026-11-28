@@ -1,20 +1,17 @@
 import { auth } from "@/lib/auth"
 import { redirect, notFound } from "next/navigation"
-import Link from "next/link"
+import { NavigationLink as Link } from "@/components/layout/PageNavigation"
 import {
   CalendarDays, ChevronRight, ClipboardList, Mail, MapPin, Plus, Receipt, Store, UserCheck, Users,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { getEventMember, getEventOverview } from "@/lib/event-overview"
+import { getEventOverview } from "@/lib/event-overview"
 
 export default async function EventOverviewPage({ params }: { params: { eventId: string } }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
-  const [overview, member] = await Promise.all([
-    getEventOverview(params.eventId, session.user.id),
-    getEventMember(params.eventId, session.user.id),
-  ])
-  if (!overview || !member) notFound()
+  const overview = await getEventOverview(params.eventId, session.user.id)
+  if (!overview) notFound()
 
   const base = `/events/${params.eventId}`
   const sections = [
@@ -30,7 +27,7 @@ export default async function EventOverviewPage({ params }: { params: { eventId:
 
   return (
     <>
-      {member.role !== "VIEWER" && (
+      {overview.role !== "VIEWER" && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <Button asChild size="touch" variant="action" className="whitespace-normal px-2">
             <Link href={`${base}/budget?add=1`}><Plus /> Add expense</Link>

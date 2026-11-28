@@ -40,14 +40,16 @@ export async function revokeFamilyCode(weddingId: string, id: string) {
 }
 
 export async function findActiveFamilyMember(userId: string, accessCodeId: string, familyCodeVersion: number) {
-  const profile = await db.familyAccessProfile.findFirst({
-    where: {
-      userId,
-      code: { id: accessCodeId, version: familyCodeVersion, revokedAt: null, wedding: { members: { some: { userId } } } },
-    },
-    select: { user: { select: { name: true } }, code: { select: { weddingId: true } } },
-  })
-  return profile?.user.name ? { id: userId, name: profile.user.name, weddingId: profile.code.weddingId } : null
+  const [actor] = await db.$queryRaw<{ id: string; name: string | null; weddingId: string }[]>`
+    SELECT profile."userId" AS "id", person."name", code."weddingId"
+    FROM "FamilyAccessProfile" profile
+    JOIN "FamilyAccessCode" code ON code."id" = profile."codeId"
+    JOIN "User" person ON person."id" = profile."userId"
+    JOIN "WeddingMember" member ON member."weddingId" = code."weddingId" AND member."userId" = profile."userId"
+    WHERE profile."userId" = ${userId} AND code."id" = ${accessCodeId}
+      AND code."version" = ${familyCodeVersion} AND code."revokedAt" IS NULL
+  `
+  return actor?.name ? { ...actor, name: actor.name } : null
 }
 
 export async function authenticateFamilyAccess(phone: unknown, code: unknown, name: unknown) {

@@ -7,7 +7,7 @@ import { Loading, ui, useFocusedData } from "../components/planning"
 
 export default function ActivityScreen() {
   const { user, isLoading } = useApp()
-  const { data, error, loading, reload } = useFocusedData(user?.id ?? null, collaboratorApi.activity)
+  const { data, error, loading, refreshing, reload } = useFocusedData(user?.id ?? null, collaboratorApi.activity)
   if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
 
   return (
@@ -17,7 +17,7 @@ export default function ActivityScreen() {
         <Text style={ui.title}>Activity log</Text>
         <Text style={ui.text}>Recent changes made by collaborators using an access code.</Text>
       </View>
-      <Loading loading={isLoading || loading} error={error} retry={reload} />
+      <Loading loading={isLoading || loading} error={error} retry={reload} refreshing={refreshing} label="Loading activity…" />
       {data?.activity.length === 0 && <View style={ui.card}><Text style={ui.text}>No changes from access-code collaborators yet.</Text></View>}
       {data?.activity.map(item => (
         <View key={item.id} style={ui.card}>

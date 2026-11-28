@@ -3,12 +3,32 @@ import type { AccessCodesList, EventOverview, NewAccessCode, WeddingActivityItem
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
 
 let _token: string | null = null
+const pendingReads = new Map<string, Promise<unknown>>()
 
 export function setToken(token: string | null) {
+  if (_token !== token) pendingReads.clear()
   _token = token
 }
 
-async function request<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
+function request<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
+  if (options.method && options.method !== "GET") {
+    pendingReads.clear()
+    return sendRequest<T>(path, options).finally(() => pendingReads.clear())
+  }
+
+  // Share only concurrent reads. A settled response is never served from this map.
+  if (options.headers || options.signal) return sendRequest<T>(path, options)
+  const pending = pendingReads.get(path)
+  if (pending) return pending as Promise<T>
+
+  const response = sendRequest<T>(path, options).finally(() => {
+    if (pendingReads.get(path) === response) pendingReads.delete(path)
+  })
+  pendingReads.set(path, response)
+  return response
+}
+
+async function sendRequest<T>(path: string, options: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
@@ -28,9 +48,9 @@ async function request<T = unknown>(path: string, options: RequestInit = {}): Pr
       throw new Error(data.error ?? `Request failed: ${response.status}`)
     }
 
-    return response.json()
+    return await response.json()
   } catch (err) {
-    if ((err as Error).name === "AbortError") throw new Error("Request timed out — check your server is running")
+    if ((err as Error).name === "AbortError") throw new Error("The request took too long. Check your connection and try again.")
     throw err
   } finally {
     clearTimeout(timeout)

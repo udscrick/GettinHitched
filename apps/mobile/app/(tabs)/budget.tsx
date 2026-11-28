@@ -22,7 +22,7 @@ export default function ExpensesScreen() {
 function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startAdding: boolean }) {
   const { user, isLoading, wedding, events, role } = useApp()
   const event = events.find(item => item.id === eventId)
-  const { data, error, loading, reload } = useFocusedData(user ? eventId : null, budgetApi.get)
+  const { data, error, loading, refreshing, reload } = useFocusedData(user ? eventId : null, budgetApi.get)
   const [edit, setEdit] = useState<Expense | null>(null)
   const [open, setOpen] = useState(startAdding)
   const [details, setDetails] = useState(false)
@@ -113,7 +113,7 @@ function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startA
       </View>
       {canEdit && <Action title="Add expense" onPress={() => selectExpense(null)} />}
       {message ? <Text accessibilityLiveRegion="polite" style={[ui.text, { color: colors.green }]}>{message}</Text> : null}
-      <Loading loading={loading} error={error} retry={reload} />
+      <Loading loading={loading} error={error} retry={reload} refreshing={refreshing} label="Loading expenses…" />
       {data && (
         <View style={ui.card}>
           <Text style={ui.text}>Total recorded</Text>
