@@ -1,5 +1,6 @@
+import type { AccessCodesList, EventOverview, NewAccessCode, WeddingActivityItem } from "@gettinhitched/types"
+
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
-const COOKIE_NAME = "authjs.session-token"
 
 let _token: string | null = null
 
@@ -13,7 +14,7 @@ async function request<T = unknown>(path: string, options: RequestInit = {}): Pr
     ...(options.headers as Record<string, string> | undefined),
   }
   if (_token) {
-    headers["Cookie"] = `${COOKIE_NAME}=${_token}`
+    headers.Authorization = `Bearer ${_token}`
   }
 
   const controller = new AbortController()
@@ -43,6 +44,13 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+  options: () => request<{ registrationOpen: boolean }>("/api/mobile/auth/options"),
+  loginWithFamilyCode: (phone: string, code: string, name?: string) =>
+    request<{ token: string } | { needsName: true }>("/api/mobile/auth/login", {
+      method: "POST", body: JSON.stringify({ phone, code, name }),
+    }),
+  loginWithCode: (name: string, code: string) =>
+    request<{ token: string }>("/api/mobile/auth/login", { method: "POST", body: JSON.stringify({ name, code }) }),
   register: (name: string, email: string, password: string) =>
     request<{ token: string; userId: string }>("/api/mobile/auth/register", {
       method: "POST",
@@ -62,10 +70,27 @@ export const weddingApi = {
 }
 
 // ── Events ────────────────────────────────────────────────────────────────
+type EventInput = Partial<Pick<WeddingEvent, "name" | "type" | "date" | "startTime" | "endTime" | "location" | "description">>
+
 export const eventsApi = {
   list: () => request<{ events: WeddingEvent[] }>("/api/events"),
-  create: (data: { name: string; type?: string; date?: string; location?: string; description?: string }) =>
+  overview: (eventId: string) => request<{ overview: EventOverview }>(`/api/events/${eventId}/overview`),
+  create: (data: EventInput) =>
     request<{ event: WeddingEvent }>("/api/events", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: string, data: EventInput) =>
+    request<{ event: WeddingEvent }>("/api/events", { method: "PATCH", body: JSON.stringify({ id, ...data }) }),
+  delete: (id: string) => request(`/api/events?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+}
+
+export const collaboratorApi = {
+  list: () => request<AccessCodesList>("/api/settings/access-codes"),
+  create: (name: string) =>
+    request<NewAccessCode>("/api/settings/access-codes", { method: "POST", body: JSON.stringify({ name }) }),
+  createFamily: () => request<NewAccessCode>("/api/settings/access-codes", {
+    method: "POST", body: JSON.stringify({ kind: "family" }),
+  }),
+  revoke: (id: string, family = false) => request(`/api/settings/access-codes?id=${encodeURIComponent(id)}${family ? "&kind=family" : ""}`, { method: "DELETE" }),
+  activity: () => request<{ activity: WeddingActivityItem[] }>("/api/activity"),
 }
 
 // ── Guests ────────────────────────────────────────────────────────────────
@@ -240,6 +265,7 @@ export interface Wedding {
   city: string | null
   state: string | null
   country: string
+  currency: string
   story: string | null
   websiteEnabled: boolean
   websiteTheme: string
@@ -258,6 +284,7 @@ export interface WeddingEvent {
   location: string | null
   description: string | null
   sortOrder: number
+  eventBudget?: string | null
   _count?: { guests: number; tasks: number; vendors: number; expenses: number }
 }
 
@@ -269,6 +296,8 @@ export interface Guest {
   email: string | null
   phone: string | null
   rsvpStatus: string
+  inviteSent: boolean
+  inviteSource: "batch" | "manual" | "none"
   side: string
   isChild: boolean
   dietaryRestriction: string | null
@@ -279,9 +308,8 @@ export interface Guest {
 
 export interface ExpenseCategory {
   id: string
-  eventId: string
+  weddingId: string
   name: string
-  budgetAmount: string
   color: string
   icon: string | null
 }
@@ -292,10 +320,12 @@ export interface Expense {
   categoryId: string | null
   title: string
   description: string | null
-  totalAmount: string
-  paidAmount: string
-  status: string
-  dueDate: string | null
+  amount: string
+  currency: string
+  paymentStatus: string
+  expenseDate: string | null
+  paidBy: string | null
+  vendorName: string | null
   notes: string | null
   category?: ExpenseCategory | null
   vendor?: { id: string; name: string } | null

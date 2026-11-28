@@ -77,7 +77,7 @@ export async function PUT(req: Request, { params }: { params: { eventId: string 
     if (!id) return NextResponse.json({ error: "Vendor id required" }, { status: 400 })
 
     const vendor = await db.vendor.update({
-      where: { id },
+      where: { id, eventId: params.eventId },
       data: {
         ...(data.name !== undefined && { name: data.name }),
         ...(data.type !== undefined && { type: data.type }),
@@ -114,7 +114,7 @@ export async function DELETE(req: Request, { params }: { params: { eventId: stri
     const id = searchParams.get("id")
     if (!id) return NextResponse.json({ error: "Vendor id required" }, { status: 400 })
 
-    await db.vendor.delete({ where: { id } })
+    await db.vendor.delete({ where: { id, eventId: params.eventId } })
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

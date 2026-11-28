@@ -17,6 +17,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { Settings, Users, Trash2, Plus, Crown, Shield, Pencil, Eye, Copy, Check, Link2 } from "lucide-react"
+import { AccessCodesCard } from "./AccessCodesCard"
 import { initials } from "@/lib/utils"
 
 type Member = {
@@ -139,6 +140,8 @@ export default function SettingsPage() {
         <h1 className="font-serif text-2xl sm:text-3xl font-bold">Settings</h1>
         <p className="text-muted-foreground mt-1">Manage your wedding details and collaborators</p>
       </div>
+
+      {canManage && <AccessCodesCard />}
 
       {/* Wedding Details */}
       <Card>
@@ -279,7 +282,7 @@ export default function SettingsPage() {
                     {isCurrentUser && <span className="text-muted-foreground ml-1.5 text-xs">(you)</span>}
                   </p>
                   {member.user.name && (
-                    <p className="text-xs text-muted-foreground truncate">{member.user.email}</p>
+                    <p className="text-xs text-muted-foreground truncate">{member.user.email?.endsWith("@access.gettinhitched.invalid") ? "Access-code collaborator" : member.user.email}</p>
                   )}
                 </div>
                 <span className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${roleConfig.color}`}>

@@ -3,25 +3,33 @@
 import { revalidatePath } from "next/cache"
 import { db } from "@/lib/db"
 import { auth } from "@/lib/auth"
+import { getEventMember } from "@/lib/event-overview"
 
-async function requireAuth() {
+const batchDetails = {
+  invitations: { include: { guest: { select: { id: true, firstName: true, lastName: true, email: true } } } },
+} as const
+
+async function getEditableBatch(batchId: string) {
   const session = await auth()
-  if (!session?.user?.id) throw new Error("Unauthorized")
-  return session.user.id
+  if (!session?.user.id) return null
+  return db.invitationBatch.findFirst({
+    where: { id: batchId, event: { wedding: { members: { some: { userId: session.user.id, role: { not: "VIEWER" } } } } } },
+  })
+}
+
+function refreshInvitations(eventId: string) {
+  revalidatePath("/invitations")
+  revalidatePath(`/events/${eventId}`)
+  revalidatePath(`/events/${eventId}/guests`)
+  revalidatePath("/activity")
 }
 
 export async function getInvitations(weddingId: string) {
-  const events = await db.event.findMany({ where: { weddingId }, select: { id: true } })
-  const eventIds = events.map(e => e.id)
+  const session = await auth()
+  if (!session?.user.id) return []
   return db.invitationBatch.findMany({
-    where: { eventId: { in: eventIds } },
-    include: {
-      invitations: {
-        include: {
-          guest: { select: { id: true, firstName: true, lastName: true, email: true } },
-        },
-      },
-    },
+    where: { event: { weddingId, wedding: { members: { some: { userId: session.user.id } } } } },
+    include: batchDetails,
     orderBy: { createdAt: "desc" },
   })
 }
@@ -33,64 +41,79 @@ export async function createBatch(eventId: string, data: {
   rsvpDeadline?: string
   notes?: string
 }) {
-  await requireAuth()
-  const { rsvpDeadline, ...rest } = data
+  const session = await auth()
+  if (!session?.user.id) return null
+  const member = await getEventMember(eventId, session.user.id)
+  if (!member || member.role === "VIEWER" || !data.name?.trim()) return null
 
   const batch = await db.invitationBatch.create({
     data: {
       eventId,
-      ...rest,
-      rsvpDeadline: rsvpDeadline ? new Date(rsvpDeadline) : undefined,
+      name: data.name.trim(),
+      type: data.type,
+      method: data.method,
+      notes: data.notes,
+      rsvpDeadline: data.rsvpDeadline ? new Date(data.rsvpDeadline) : undefined,
     },
+    include: batchDetails,
   })
-
-  revalidatePath("/invitations")
+  refreshInvitations(eventId)
   return batch
 }
 
 export async function addGuestsToBatch(batchId: string, guestIds: string[]) {
-  await requireAuth()
+  const batch = await getEditableBatch(batchId)
+  if (!batch) throw new Error("Invitation batch not found.")
+  const ids = Array.from(new Set(guestIds))
+  const guests = await db.guest.findMany({
+    where: { id: { in: ids }, eventId: batch.eventId },
+    select: { id: true },
+  })
+  if (ids.length !== guests.length) throw new Error("Choose guests from this event.")
 
   const existing = await db.invitation.findMany({
-    where: { batchId, guestId: { in: guestIds } },
+    where: { batchId, guestId: { in: ids } },
     select: { guestId: true },
   })
-  const existingIds = new Set(existing.map((i) => i.guestId))
-
-  await db.invitation.createMany({
-    data: guestIds
-      .filter((id) => !existingIds.has(id))
-      .map((guestId) => ({ batchId, guestId })),
+  const existingIds = new Set(existing.map(invitation => invitation.guestId))
+  const updated = await db.invitationBatch.update({
+    where: { id: batchId },
+    data: {
+      invitations: { createMany: { data: ids.filter(id => !existingIds.has(id)).map(guestId => ({ guestId })) } },
+    },
+    include: batchDetails,
   })
-
-  revalidatePath("/invitations")
+  refreshInvitations(batch.eventId)
+  return updated
 }
 
 export async function removeGuestFromBatch(invitationId: string) {
-  await requireAuth()
-  await db.invitation.delete({ where: { id: invitationId } })
-  revalidatePath("/invitations")
+  const invite = await db.invitation.findUnique({ where: { id: invitationId }, select: { batchId: true } })
+  const batch = invite && await getEditableBatch(invite.batchId)
+  if (!batch) throw new Error("Invitation batch not found.")
+  await db.invitation.delete({ where: { id: invitationId, batchId: batch.id } })
+  refreshInvitations(batch.eventId)
 }
 
 export async function markBatchSent(batchId: string) {
-  await requireAuth()
+  const batch = await getEditableBatch(batchId)
+  if (!batch) throw new Error("Invitation batch not found.")
   const now = new Date()
-
-  await db.invitationBatch.update({
+  const updated = await db.invitationBatch.update({
     where: { id: batchId },
-    data: { sentAt: now },
+    data: {
+      sentAt: now,
+      invitations: { updateMany: { where: { sentAt: null }, data: { sentAt: now, status: "SENT" } } },
+    },
+    include: batchDetails,
   })
-
-  await db.invitation.updateMany({
-    where: { batchId, sentAt: null },
-    data: { sentAt: now, status: "SENT" },
-  })
-
-  revalidatePath("/invitations")
+  refreshInvitations(batch.eventId)
+  return updated
 }
 
 export async function deleteBatch(batchId: string) {
-  await requireAuth()
+  const batch = await getEditableBatch(batchId)
+  if (!batch) throw new Error("Invitation batch not found.")
   await db.invitationBatch.delete({ where: { id: batchId } })
-  revalidatePath("/invitations")
+  refreshInvitations(batch.eventId)
 }

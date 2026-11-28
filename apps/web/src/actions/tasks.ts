@@ -45,7 +45,7 @@ export async function toggleTask(taskId: string, eventId: string, completed: boo
   if (!member) return { error: "Unauthorized" }
 
   await db.task.update({
-    where: { id: taskId },
+    where: { id: taskId, eventId },
     data: {
       isCompleted: completed,
       completedAt: completed ? new Date() : null,
@@ -67,7 +67,7 @@ export async function updateTask(taskId: string, eventId: string, data: {
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
   await db.task.update({
-    where: { id: taskId },
+    where: { id: taskId, eventId },
     data: {
       ...data,
       dueDate: data.dueDate !== undefined ? (data.dueDate ? new Date(data.dueDate) : null) : undefined,
@@ -81,7 +81,7 @@ export async function deleteTask(taskId: string, eventId: string) {
   const member = await getEventAccess(eventId)
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
-  await db.task.delete({ where: { id: taskId } })
+  await db.task.delete({ where: { id: taskId, eventId } })
   revalidatePath(`/events/${eventId}/tasks`)
   return { success: true }
 }

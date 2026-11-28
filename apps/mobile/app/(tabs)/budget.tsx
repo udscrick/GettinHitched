@@ -1,308 +1,173 @@
-import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Alert, ActivityIndicator, Modal, TextInput,
-} from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
-import { useState, useEffect, useCallback } from "react"
+import { useState } from "react"
+import { Alert, ScrollView, Text, View } from "react-native"
+import { Redirect, Stack, useLocalSearchParams } from "expo-router"
+import { expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
 import { useApp } from "../../contexts/AppContext"
-import { budgetApi, ExpenseCategory, Expense, WeddingEvent } from "../../lib/api"
+import { budgetApi, type Expense } from "../../lib/api"
+import { Action, EventPicker, Field, FormSheet, Loading, colors, ui, useFocusedData } from "../../components/planning"
 
-function EventPicker({ events, activeId, onSelect }: {
-  events: WeddingEvent[]
-  activeId: string | null
-  onSelect: (id: string) => void
-}) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerScroll}>
-      {events.map(e => (
-        <TouchableOpacity
-          key={e.id}
-          style={[styles.pickerChip, e.id === activeId && styles.pickerChipActive]}
-          onPress={() => onSelect(e.id)}
-        >
-          <Text style={[styles.pickerText, e.id === activeId && styles.pickerTextActive]}>{e.name}</Text>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  )
+const statuses = {
+  PENDING: "Payment pending",
+  ADVANCE_GIVEN: "Advance paid",
+  PAID: "Paid",
+}
+const initial = { title: "", amount: "", categoryId: "", paidBy: "", vendorName: "", expenseDate: "", notes: "", paymentStatus: "PENDING" }
+
+function money(amount: string | number, currency: string) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number.parseFloat(String(amount)) || 0)
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  PAID: "#10b981",
-  PARTIALLY_PAID: "#f59e0b",
-  UNPAID: "#ef4444",
-  OVERDUE: "#dc2626",
-}
+export default function ExpensesScreen() {
+  const { eventId: scopedId, add } = useLocalSearchParams<{ eventId?: string; add?: string }>()
+  const { user, isLoading, wedding, events, activeEventId, setActiveEventId, role } = useApp()
+  const eventId = scopedId ?? activeEventId
+  const event = events.find(item => item.id === eventId)
+  const { data, error, loading, reload } = useFocusedData(user ? eventId : null, budgetApi.get)
+  const [edit, setEdit] = useState<Expense | null>(null)
+  const [open, setOpen] = useState(add === "1")
+  const [details, setDetails] = useState(false)
+  const [form, setForm] = useState(initial)
+  const [formError, setFormError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [categoryOpen, setCategoryOpen] = useState(false)
+  const [categoryName, setCategoryName] = useState("")
+  const [message, setMessage] = useState("")
+  const canEdit = Boolean(role && role !== "VIEWER")
+  const expenses = data?.expenses ?? []
+  const categories = data?.categories ?? []
+  const currency = wedding?.currency ?? "INR"
+  const totals = expenseTotalsByCurrency(expenses)
+  const paid = expenseTotalsByCurrency(expenses.filter(expense => hasRecordedPayment(expense.paymentStatus)))
+  const budget = Number.parseFloat(event?.eventBudget ?? "") || 0
+  const used = totals.find(total => total.currency === currency)?.amount ?? 0
 
-export default function BudgetScreen() {
-  const { events, activeEventId, setActiveEventId } = useApp()
-  const [categories, setCategories] = useState<ExpenseCategory[]>([])
-  const [expenses, setExpenses] = useState<Expense[]>([])
-  const [loading, setLoading] = useState(false)
-  const [showAdd, setShowAdd] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [addForm, setAddForm] = useState({ title: "", totalAmount: "", categoryId: "", notes: "" })
+  if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
 
-  const eventId = activeEventId
-
-  const fetch = useCallback(async () => {
-    if (!eventId) return
-    setLoading(true)
-    try {
-      const { categories: cats, expenses: exps } = await budgetApi.get(eventId)
-      setCategories(cats)
-      setExpenses(exps)
-    } catch (e) {
-      Alert.alert("Error", (e as Error).message)
-    } finally {
-      setLoading(false)
-    }
-  }, [eventId])
-
-  useEffect(() => { fetch() }, [fetch])
-
-  const totalBudget = categories.reduce((s, c) => s + parseFloat(c.budgetAmount || "0"), 0)
-  const totalEstimated = expenses.reduce((s, e) => s + parseFloat(e.totalAmount || "0"), 0)
-  const totalPaid = expenses.reduce((s, e) => s + parseFloat(e.paidAmount || "0"), 0)
-  const pct = totalBudget > 0 ? Math.min((totalEstimated / totalBudget) * 100, 100) : 0
-
-  async function addExpense() {
-    if (!eventId || !addForm.title.trim()) {
-      Alert.alert("Required", "Enter expense title")
-      return
-    }
-    setSaving(true)
-    try {
-      const { expense } = await budgetApi.createExpense(eventId, {
-        title: addForm.title.trim(),
-        totalAmount: addForm.totalAmount || "0",
-        categoryId: addForm.categoryId || undefined,
-        notes: addForm.notes || undefined,
-      })
-      setExpenses(e => [expense, ...e])
-      setAddForm({ title: "", totalAmount: "", categoryId: "", notes: "" })
-      setShowAdd(false)
-    } catch (e) {
-      Alert.alert("Error", (e as Error).message)
-    } finally {
-      setSaving(false)
-    }
+  function selectExpense(expense: Expense | null) {
+    setEdit(expense)
+    setForm(expense ? {
+      title: expense.title, amount: expense.amount, categoryId: expense.categoryId ?? "",
+      paidBy: expense.paidBy ?? "", vendorName: expense.vendorName ?? "",
+      expenseDate: expense.expenseDate?.slice(0, 10) ?? "", notes: expense.notes ?? "", paymentStatus: expense.paymentStatus,
+    } : initial)
+    setDetails(Boolean(expense))
+    setFormError("")
+    setOpen(true)
   }
 
-  async function deleteExpense(id: string) {
+  function change(field: keyof typeof initial, value: string) {
+    setForm(current => ({ ...current, [field]: value }))
+  }
+
+  async function save() {
+    if (!eventId || busy) return
+    if (!form.title.trim()) { setFormError("Enter an expense name."); return }
+    const amount = normalizeExpenseAmount(form.amount)
+    if (!amount) { setFormError("Enter an amount greater than 0."); return }
+    setBusy(true)
+    setFormError("")
+    try {
+      const payload = {
+        ...form, title: form.title.trim(), amount, categoryId: form.categoryId || null,
+        expenseDate: form.expenseDate.trim() || null,
+      }
+      if (edit) await budgetApi.updateExpense(eventId, edit.id, payload)
+      else await budgetApi.createExpense(eventId, payload)
+      setMessage(edit ? "Expense updated." : "Expense added.")
+      setOpen(false)
+      reload()
+    } catch (failure) { setFormError((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  function remove(expense: Expense) {
     if (!eventId) return
-    Alert.alert("Delete expense?", "This cannot be undone.", [
+    Alert.alert("Remove expense?", `${expense.title} will be removed from this event.`, [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete", style: "destructive",
-        onPress: async () => {
-          try {
-            await budgetApi.deleteExpense(eventId, id)
-            setExpenses(e => e.filter(x => x.id !== id))
-          } catch (e) {
-            Alert.alert("Error", (e as Error).message)
-          }
-        },
-      },
+      { text: "Remove", style: "destructive", onPress: async () => {
+        try { await budgetApi.deleteExpense(eventId, expense.id); setMessage("Expense removed."); reload() }
+        catch (failure) { Alert.alert("Couldn’t remove expense", (failure as Error).message) }
+      } },
     ])
   }
 
-  const fmt = (n: number) =>
-    new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n)
-
-  if (events.length === 0) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyEmoji}>📅</Text>
-          <Text style={styles.emptyTitle}>No events yet</Text>
-          <Text style={styles.emptySubtitle}>Create an event first to track its budget</Text>
-        </View>
-      </SafeAreaView>
-    )
+  async function saveCategory() {
+    if (!eventId || busy) return
+    if (!categoryName.trim()) { setFormError("Enter a category name."); return }
+    setBusy(true)
+    setFormError("")
+    try {
+      await budgetApi.createCategory(eventId, { name: categoryName.trim() })
+      setCategoryOpen(false)
+      setMessage("Category added.")
+      reload()
+    } catch (failure) { setFormError((failure as Error).message) }
+    finally { setBusy(false) }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Budget</Text>
-          <Text style={styles.subtitle}>Track wedding expenses</Text>
-        </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)}>
-          <Text style={styles.addBtnText}>+ Add</Text>
-        </TouchableOpacity>
+    <ScrollView style={ui.screen} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
+      {scopedId && <Stack.Screen options={{ title: "Expenses", headerBackTitle: "Event plan" }} />}
+      <View style={ui.hero}>
+        <Text accessibilityRole="header" style={ui.heading}>Expenses</Text>
+        {event && <Text style={ui.text}>{event.name}</Text>}
       </View>
-
-      <EventPicker events={events} activeId={eventId} onSelect={setActiveEventId} />
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.overviewCard}>
-          <Text style={styles.overviewLabel}>Total Budget</Text>
-          <Text style={styles.overviewAmount}>{fmt(totalBudget)}</Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${pct}%` }]} />
-          </View>
-          <View style={styles.overviewRow}>
-            <View>
-              <Text style={styles.overviewSub}>Estimated</Text>
-              <Text style={styles.overviewSubAmt}>{fmt(totalEstimated)}</Text>
-            </View>
-            <View>
-              <Text style={styles.overviewSub}>Paid</Text>
-              <Text style={styles.overviewSubAmt}>{fmt(totalPaid)}</Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.overviewSub}>Remaining</Text>
-              <Text style={[styles.overviewSubAmt, { color: totalBudget - totalEstimated >= 0 ? "#10b981" : "#ef4444" }]}>
-                {fmt(totalBudget - totalEstimated)}
-              </Text>
-            </View>
-          </View>
+      {!scopedId && <EventPicker events={events} selected={eventId} onSelect={id => { setActiveEventId(id); setMessage("") }} />}
+      {canEdit && eventId && <Action title="Add expense" onPress={() => selectExpense(null)} />}
+      {message ? <Text accessibilityLiveRegion="polite" style={[ui.text, { color: colors.green }]}>{message}</Text> : null}
+      <Loading loading={loading} error={error} retry={reload} />
+      {!eventId && <View style={ui.card}><Text style={ui.text}>Open an event before recording expenses.</Text></View>}
+      {data && (
+        <View style={ui.card}>
+          <Text style={ui.text}>Total recorded</Text>
+          <Text style={ui.heading}>{totals.length ? totals.map(total => money(total.amount, total.currency)).join(" · ") : money(0, currency)}</Text>
+          {paid.length > 0 && <Text style={ui.text}>Paid {paid.map(total => money(total.amount, total.currency)).join(" · ")}</Text>}
+          {budget > 0 && <Text style={ui.text}>Budget {money(budget, currency)} · Remaining {money(budget - used, currency)}</Text>}
         </View>
-
-        {loading ? (
-          <ActivityIndicator style={{ marginTop: 24 }} color="#C9A96E" />
-        ) : expenses.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>💰</Text>
-            <Text style={styles.emptyTitle}>No expenses yet</Text>
-            <Text style={styles.emptySubtitle}>Tap + Add to track your first expense</Text>
+      )}
+      {data && expenses.length === 0 && <View style={ui.card}><Text style={ui.label}>No expenses yet</Text>{canEdit && <Text style={ui.text}>Use Add expense to record your first cost.</Text>}</View>}
+      {expenses.map(expense => (
+        <View key={expense.id} style={ui.card}>
+          <View style={[ui.row, { justifyContent: "space-between" }]}>
+            <Text style={[ui.label, { flexShrink: 1 }]}>{expense.title}</Text>
+            <Text style={ui.label}>{money(expense.amount, expense.currency)}</Text>
           </View>
-        ) : (
+          <Text style={ui.text}>{statuses[expense.paymentStatus as keyof typeof statuses] ?? expense.paymentStatus}</Text>
+          {[expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expense.expenseDate?.slice(0, 10)].filter(Boolean).length > 0 && (
+            <Text style={ui.text}>{[expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expense.expenseDate?.slice(0, 10)].filter(Boolean).join(" · ")}</Text>
+          )}
+          {canEdit && <View style={ui.row}><Action title="Edit expense" variant="secondary" onPress={() => selectExpense(expense)} /><Action title="Remove" variant="danger" onPress={() => remove(expense)} /></View>}
+        </View>
+      ))}
+      {canEdit && eventId && <Action title="Add category" variant="secondary" onPress={() => { setFormError(""); setCategoryName(""); setCategoryOpen(true) }} />}
+      <FormSheet open={open && canEdit && Boolean(eventId)} title={edit ? "Edit expense" : "Add expense"} busy={busy} onCancel={() => setOpen(false)}>
+        <Field label="Expense name" autoFocus={!edit} placeholder="Venue deposit" value={form.title} onChangeText={value => change("title", value)} />
+        <Field label={`Amount (${edit?.currency ?? currency})`} placeholder="0.00" keyboardType="decimal-pad" value={form.amount} onChangeText={value => change("amount", value)} />
+        <Action title={details ? "Hide details" : "More details"} variant="secondary" selected={details} onPress={() => setDetails(current => !current)} />
+        {details && (
           <>
-            <Text style={styles.sectionLabel}>Expenses ({expenses.length})</Text>
-            {expenses.map(exp => (
-              <TouchableOpacity
-                key={exp.id}
-                style={styles.expenseCard}
-                onLongPress={() => deleteExpense(exp.id)}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.expenseTitle}>{exp.title}</Text>
-                  {exp.category && <Text style={styles.expenseCat}>{exp.category.name}</Text>}
-                  {exp.notes && <Text style={styles.expenseNotes}>{exp.notes}</Text>}
-                </View>
-                <View style={{ alignItems: "flex-end", gap: 4 }}>
-                  <Text style={styles.expenseAmt}>{fmt(parseFloat(exp.totalAmount || "0"))}</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: (STATUS_COLORS[exp.status] ?? "#6b7280") + "20" }]}>
-                    <Text style={[styles.statusText, { color: STATUS_COLORS[exp.status] ?? "#6b7280" }]}>
-                      {exp.status.replace(/_/g, " ")}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+            <Text style={ui.label}>Payment status</Text>
+            <View style={ui.row}>{Object.entries(statuses).map(([value, label]) => <Action key={value} title={label} selected={form.paymentStatus === value} variant={form.paymentStatus === value ? "primary" : "secondary"} onPress={() => change("paymentStatus", value)} />)}</View>
+            {categories.length > 0 && <>
+              <Text style={ui.label}>Category</Text>
+              <View style={ui.row}>
+                {[{ id: "", name: "No category" }, ...categories].map(category => <Action key={category.id} title={category.name} selected={form.categoryId === category.id} variant={form.categoryId === category.id ? "primary" : "secondary"} onPress={() => change("categoryId", category.id)} />)}
+              </View>
+            </>}
+            <Field label="Vendor" value={form.vendorName} onChangeText={value => change("vendorName", value)} />
+            <Field label="Who paid" value={form.paidBy} onChangeText={value => change("paidBy", value)} />
+            <Field label="Date" placeholder="YYYY-MM-DD" value={form.expenseDate} onChangeText={value => change("expenseDate", value)} />
+            <Field label="Notes" value={form.notes} onChangeText={value => change("notes", value)} multiline />
           </>
         )}
-
-        <View style={{ height: 32 }} />
-      </ScrollView>
-
-      <Modal visible={showAdd} animationType="slide" presentationStyle="pageSheet">
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Add Expense</Text>
-            <TouchableOpacity onPress={() => setShowAdd(false)}>
-              <Text style={styles.modalClose}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.label}>Title *</Text>
-          <TextInput
-            style={styles.input}
-            value={addForm.title}
-            onChangeText={v => setAddForm(f => ({ ...f, title: v }))}
-            placeholder="e.g. Photographer"
-            placeholderTextColor="#B8A898"
-          />
-          <Text style={styles.label}>Amount (₹)</Text>
-          <TextInput
-            style={styles.input}
-            value={addForm.totalAmount}
-            onChangeText={v => setAddForm(f => ({ ...f, totalAmount: v }))}
-            placeholder="50000"
-            placeholderTextColor="#B8A898"
-            keyboardType="numeric"
-          />
-          <Text style={styles.label}>Notes</Text>
-          <TextInput
-            style={[styles.input, { height: 80 }]}
-            value={addForm.notes}
-            onChangeText={v => setAddForm(f => ({ ...f, notes: v }))}
-            placeholder="Optional notes"
-            placeholderTextColor="#B8A898"
-            multiline
-          />
-          <TouchableOpacity style={styles.saveBtn} onPress={addExpense} disabled={saving}>
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Add Expense</Text>}
-          </TouchableOpacity>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        {formError ? <Text accessibilityRole="alert" style={ui.error}>{formError}</Text> : null}
+        <Action title={busy ? "Saving…" : "Save expense"} onPress={save} disabled={busy} />
+      </FormSheet>
+      <FormSheet open={categoryOpen && canEdit} title="Add category" busy={busy} onCancel={() => setCategoryOpen(false)}>
+        <Field label="Category name" value={categoryName} onChangeText={setCategoryName} />
+        {formError ? <Text accessibilityRole="alert" style={ui.error}>{formError}</Text> : null}
+        <Action title={busy ? "Saving…" : "Save category"} onPress={saveCategory} disabled={busy} />
+      </FormSheet>
+    </ScrollView>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FDF8F5" },
-  header: {
-    flexDirection: "row", justifyContent: "space-between",
-    alignItems: "center", padding: 20, paddingBottom: 12,
-  },
-  title: { fontSize: 24, fontWeight: "700", color: "#3D2B1F" },
-  subtitle: { fontSize: 14, color: "#8B7355", marginTop: 2 },
-  addBtn: { backgroundColor: "#C9A96E", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
-  addBtnText: { color: "#fff", fontWeight: "600", fontSize: 14 },
-  pickerScroll: { paddingHorizontal: 16, marginBottom: 8, maxHeight: 44 },
-  pickerChip: {
-    borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8,
-    backgroundColor: "#fff", marginRight: 8, borderWidth: 1, borderColor: "#EDE0D4",
-  },
-  pickerChipActive: { backgroundColor: "#C9A96E", borderColor: "#C9A96E" },
-  pickerText: { fontSize: 13, color: "#8B7355", fontWeight: "500" },
-  pickerTextActive: { color: "#fff", fontWeight: "600" },
-  overviewCard: {
-    margin: 16, backgroundColor: "#fff", borderRadius: 16,
-    padding: 20, borderWidth: 1, borderColor: "#EDE0D4",
-  },
-  overviewLabel: { fontSize: 13, color: "#8B7355" },
-  overviewAmount: { fontSize: 36, fontWeight: "700", color: "#3D2B1F", marginTop: 4 },
-  progressTrack: {
-    height: 8, backgroundColor: "#f7e7ce", borderRadius: 4,
-    marginVertical: 12, overflow: "hidden",
-  },
-  progressFill: { height: "100%", backgroundColor: "#C9A96E", borderRadius: 4 },
-  overviewRow: { flexDirection: "row", justifyContent: "space-between" },
-  overviewSub: { fontSize: 12, color: "#8B7355" },
-  overviewSubAmt: { fontSize: 15, fontWeight: "600", color: "#3D2B1F", marginTop: 2 },
-  sectionLabel: {
-    fontSize: 13, fontWeight: "600", color: "#8B7355",
-    textTransform: "uppercase", letterSpacing: 1,
-    marginHorizontal: 16, marginTop: 8, marginBottom: 8,
-  },
-  expenseCard: {
-    flexDirection: "row", alignItems: "flex-start", backgroundColor: "#fff",
-    marginHorizontal: 16, marginBottom: 8, borderRadius: 10,
-    padding: 12, borderWidth: 1, borderColor: "#EDE0D4",
-  },
-  expenseTitle: { fontSize: 15, fontWeight: "600", color: "#3D2B1F" },
-  expenseCat: { fontSize: 12, color: "#C9A96E", marginTop: 2 },
-  expenseNotes: { fontSize: 12, color: "#8B7355", marginTop: 2 },
-  expenseAmt: { fontSize: 16, fontWeight: "700", color: "#3D2B1F" },
-  statusBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  statusText: { fontSize: 10, fontWeight: "600" },
-  emptyState: { alignItems: "center", justifyContent: "center", padding: 32, flex: 1 },
-  emptyEmoji: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 18, fontWeight: "700", color: "#3D2B1F", marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, color: "#8B7355", textAlign: "center", lineHeight: 20 },
-  modalContainer: { flex: 1, backgroundColor: "#FDF8F5", padding: 24 },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 24 },
-  modalTitle: { fontSize: 20, fontWeight: "700", color: "#3D2B1F" },
-  modalClose: { color: "#C9A96E", fontSize: 16 },
-  label: { fontSize: 13, fontWeight: "600", color: "#3D2B1F", marginTop: 16, marginBottom: 6 },
-  input: {
-    borderWidth: 1, borderColor: "#EDE0D4", borderRadius: 10,
-    padding: 14, fontSize: 15, color: "#3D2B1F", backgroundColor: "#fff",
-  },
-  saveBtn: { backgroundColor: "#C9A96E", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 24 },
-  saveBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-})

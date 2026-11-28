@@ -4,7 +4,7 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { useState, useEffect, useCallback } from "react"
-import { Stack } from "expo-router"
+import { Redirect, Stack, useLocalSearchParams } from "expo-router"
 import { useApp } from "../contexts/AppContext"
 import { vendorsApi, Vendor, WeddingEvent } from "../lib/api"
 
@@ -38,14 +38,15 @@ function EventPicker({ events, activeId, onSelect }: {
 }
 
 export default function VendorsScreen() {
-  const { events, activeEventId, setActiveEventId } = useApp()
+  const { events, activeEventId, setActiveEventId, user, isLoading, role } = useApp()
+  const { eventId: scopedId } = useLocalSearchParams<{ eventId?: string }>()
   const [vendors, setVendors] = useState<Vendor[]>([])
   const [loading, setLoading] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ name: "", type: "PHOTOGRAPHER", email: "", phone: "", price: "", notes: "" })
 
-  const eventId = activeEventId
+  const eventId = scopedId ?? activeEventId
 
   const fetch = useCallback(async () => {
     if (!eventId) return
@@ -97,19 +98,19 @@ export default function VendorsScreen() {
     }
   }
 
+  if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["bottom"]}>
       <Stack.Screen options={{ title: "Vendors" }} />
       <View style={styles.topBar}>
         <Text style={styles.count}>{vendors.length} vendor{vendors.length !== 1 ? "s" : ""}</Text>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)}>
-          <Text style={styles.addBtnText}>+ Add</Text>
-        </TouchableOpacity>
+        {role && role !== "VIEWER" && <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)}>
+          <Text style={styles.addBtnText}>Add vendor</Text>
+        </TouchableOpacity>}
       </View>
 
-      {events.length > 0 && (
-        <EventPicker events={events} activeId={eventId} onSelect={setActiveEventId} />
-      )}
+      {!scopedId && events.length > 0 && <EventPicker events={events} activeId={eventId} onSelect={setActiveEventId} />}
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color="#C9A96E" />
@@ -211,16 +212,16 @@ const styles = StyleSheet.create({
   pickerScroll: { paddingHorizontal: 16, marginBottom: 8, maxHeight: 44 },
   pickerChip: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#fff", marginRight: 8, borderWidth: 1, borderColor: "#EDE0D4" },
   pickerChipActive: { backgroundColor: "#C9A96E", borderColor: "#C9A96E" },
-  pickerText: { fontSize: 13, color: "#8B7355", fontWeight: "500" },
+  pickerText: { fontSize: 16, color: "#8B7355", fontWeight: "500" },
   pickerTextActive: { color: "#fff", fontWeight: "600" },
   list: { paddingHorizontal: 16 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: "#EDE0D4" },
   cardName: { fontSize: 15, fontWeight: "600", color: "#3D2B1F" },
   cardType: { fontSize: 12, color: "#C9A96E", marginTop: 2 },
   cardContact: { fontSize: 12, color: "#8B7355", marginTop: 2 },
-  cardPrice: { fontSize: 13, fontWeight: "600", color: "#3D2B1F", marginTop: 4 },
+  cardPrice: { fontSize: 16, fontWeight: "600", color: "#3D2B1F", marginTop: 4 },
   statusBadge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  statusText: { fontSize: 11, fontWeight: "600" },
+  statusText: { fontSize: 14, fontWeight: "600" },
   empty: { alignItems: "center", justifyContent: "center", padding: 40 },
   emptyEmoji: { fontSize: 48, marginBottom: 12 },
   emptyTitle: { fontSize: 18, fontWeight: "700", color: "#3D2B1F", marginBottom: 8 },
@@ -229,7 +230,7 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 24 },
   modalTitle: { fontSize: 20, fontWeight: "700", color: "#3D2B1F" },
   modalClose: { color: "#C9A96E", fontSize: 16 },
-  label: { fontSize: 13, fontWeight: "600", color: "#3D2B1F", marginTop: 16, marginBottom: 6 },
+  label: { fontSize: 16, fontWeight: "600", color: "#3D2B1F", marginTop: 16, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: "#EDE0D4", borderRadius: 10, padding: 14, fontSize: 15, color: "#3D2B1F", backgroundColor: "#fff" },
   typeChip: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#fff", marginRight: 8, borderWidth: 1, borderColor: "#EDE0D4" },
   typeChipActive: { backgroundColor: "#C9A96E", borderColor: "#C9A96E" },

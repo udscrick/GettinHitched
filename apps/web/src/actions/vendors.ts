@@ -36,7 +36,7 @@ export async function updateVendor(vendorId: string, eventId: string, data: unkn
   const parsed = vendorSchema.partial().safeParse(data)
   if (!parsed.success) return { error: parsed.error.errors[0].message }
 
-  const vendor = await db.vendor.update({ where: { id: vendorId }, data: parsed.data })
+  const vendor = await db.vendor.update({ where: { id: vendorId, eventId }, data: parsed.data })
   revalidatePath(`/events/${eventId}/vendors`)
   return { success: true, vendor }
 }
@@ -45,7 +45,7 @@ export async function deleteVendor(vendorId: string, eventId: string) {
   const member = await getEventAccess(eventId)
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
-  await db.vendor.delete({ where: { id: vendorId } })
+  await db.vendor.delete({ where: { id: vendorId, eventId } })
   revalidatePath(`/events/${eventId}/vendors`)
   return { success: true }
 }

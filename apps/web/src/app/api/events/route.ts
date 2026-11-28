@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { createEvent, updateEvent, deleteEvent } from "@/actions/events"
 
 export async function GET() {
   try {
     const session = await auth()
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
-    const member = await db.weddingMember.findFirst({ where: { userId: session.user.id } })
+    const member = await db.weddingMember.findFirst({ where: { userId: session.user.id }, orderBy: { joinedAt: "asc" } })
     if (!member) return NextResponse.json({ events: [] })
 
     const events = await db.event.findMany({
@@ -25,86 +26,34 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const session = await auth()
+  if (!session?.user.id) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 })
+  const member = await db.weddingMember.findFirst({ where: { userId: session.user.id }, orderBy: { joinedAt: "asc" } })
+  if (!member || member.role === "VIEWER") return NextResponse.json({ error: "You do not have permission to edit events." }, { status: 403 })
 
-    const member = await db.weddingMember.findFirst({ where: { userId: session.user.id } })
-    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const body = await req.json()
-    const event = await db.event.create({
-      data: {
-        weddingId: member.weddingId,
-        name: body.name,
-        type: body.type ?? "CUSTOM",
-        date: body.date ? new Date(body.date) : null,
-        location: body.location,
-        description: body.description,
-        sortOrder: body.sortOrder ?? 0,
-      },
-    })
-
-    return NextResponse.json({ event })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+  const body = await req.json()
+  const result = await createEvent(member.weddingId, {
+    name: body.name,
+    type: body.type ?? "CUSTOM",
+    date: body.date || undefined,
+    location: body.location,
+    description: body.description,
+    startTime: body.startTime,
+    endTime: body.endTime,
+  })
+  return NextResponse.json(result, { status: result.error ? 400 : 200 })
 }
 
 export async function PATCH(req: Request) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const body = await req.json()
-    const { id, ...data } = body
-    if (!id) return NextResponse.json({ error: "Event id required" }, { status: 400 })
-
-    const event = await db.event.findUnique({ where: { id } })
-    if (!event) return NextResponse.json({ error: "Not found" }, { status: 404 })
-
-    const member = await db.weddingMember.findFirst({
-      where: { weddingId: event.weddingId, userId: session.user.id },
-    })
-    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const updated = await db.event.update({
-      where: { id },
-      data: {
-        ...(data.name && { name: data.name }),
-        ...(data.type && { type: data.type }),
-        ...(data.date !== undefined && { date: data.date ? new Date(data.date) : null }),
-        ...(data.location !== undefined && { location: data.location }),
-        ...(data.description !== undefined && { description: data.description }),
-      },
-    })
-
-    return NextResponse.json({ event: updated })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+  const { id, name, type, date, location, description, startTime, endTime } = await req.json()
+  if (typeof id !== "string" || !id) return NextResponse.json({ error: "Choose an event." }, { status: 400 })
+  const result = await updateEvent(id, { name, type, date, location, description, startTime, endTime })
+  return NextResponse.json(result, { status: result.error ? 400 : 200 })
 }
 
 export async function DELETE(req: Request) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const { searchParams } = new URL(req.url)
-    const id = searchParams.get("id")
-    if (!id) return NextResponse.json({ error: "Event id required" }, { status: 400 })
-
-    const event = await db.event.findUnique({ where: { id } })
-    if (!event) return NextResponse.json({ error: "Not found" }, { status: 404 })
-
-    const member = await db.weddingMember.findFirst({
-      where: { weddingId: event.weddingId, userId: session.user.id },
-    })
-    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    await db.event.delete({ where: { id } })
-    return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+  const id = new URL(req.url).searchParams.get("id")
+  if (!id) return NextResponse.json({ error: "Choose an event." }, { status: 400 })
+  const result = await deleteEvent(id)
+  return NextResponse.json(result, { status: result.error ? 403 : 200 })
 }

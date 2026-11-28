@@ -47,7 +47,7 @@ export default function OnboardingPage() {
       }
 
       toast.success("Your wedding planning journey begins! 💍")
-      router.push("/dashboard")
+      router.push("/events")
     } catch {
       toast.error("Something went wrong. Please try again.")
     } finally {

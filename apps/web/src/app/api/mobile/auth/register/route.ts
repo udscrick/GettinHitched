@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server"
-import { encode } from "next-auth/jwt"
+import { isRegistrationOpen } from "@/lib/registration"
+import { encodeMobileSession } from "@/lib/mobile-session"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
 
 export async function POST(req: Request) {
+  if (!isRegistrationOpen()) return NextResponse.json({ error: "Registration is by invitation." }, { status: 403 })
   try {
     const { name, email, password } = await req.json()
     if (!name || !email || !password) {
@@ -18,11 +20,7 @@ export async function POST(req: Request) {
     const passwordHash = await bcrypt.hash(password as string, 12)
     const user = await db.user.create({ data: { name, email, passwordHash } })
 
-    const token = await encode({
-      token: { sub: user.id, id: user.id, email: user.email, name: user.name },
-      secret: process.env.AUTH_SECRET!,
-      salt: "authjs.session-token",
-    })
+    const token = await encodeMobileSession(user)
 
     return NextResponse.json({ token, userId: user.id })
   } catch {

@@ -1,3 +1,4 @@
+import { hasRecordedPayment } from "@gettinhitched/types"
 import { auth, signOut } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { redirect } from "next/navigation"
@@ -175,7 +176,7 @@ export default async function DashboardPage() {
           <div className="space-y-2">
             {wedding.events.map(event => {
               const openTasks = event._count.tasks
-              const totalPaid = event.expenses.filter(e => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN").reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
+              const totalPaid = event.expenses.filter(e => hasRecordedPayment(e.paymentStatus)).reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
               return (
                 <Link key={event.id} href={`/events/${event.id}`}>
                   <Card className="hover:shadow-sm transition-shadow cursor-pointer">

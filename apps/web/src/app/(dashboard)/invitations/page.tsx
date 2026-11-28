@@ -28,7 +28,7 @@ export default async function InvitationsPage() {
         orderBy: { createdAt: "desc" },
       },
       guests: {
-        select: { id: true, firstName: true, lastName: true, email: true },
+        select: { id: true, eventId: true, firstName: true, lastName: true, email: true },
         orderBy: { firstName: "asc" },
       },
     },
@@ -50,7 +50,7 @@ export default async function InvitationsPage() {
         </p>
       </div>
       <InvitationsClient
-        weddingId={weddingMember.weddingId}
+        events={events.map(({ id, name }) => ({ id, name }))}
         batches={allBatches}
         allGuests={allGuests}
         role={weddingMember.role}

@@ -15,13 +15,17 @@ export default auth((req) => {
     nextUrl.pathname.startsWith("/api/auth") ||
     nextUrl.pathname.startsWith("/invite/") ||
     nextUrl.pathname === "/api/register"
+  const isMobileAuthRoute = ["/api/mobile/auth/login", "/api/mobile/auth/register", "/api/mobile/auth/options"].includes(nextUrl.pathname)
+  const isApiRoute = nextUrl.pathname.startsWith("/api/")
   const isOnboarding = nextUrl.pathname.startsWith("/onboarding")
 
-  if (isPublicRoute) return NextResponse.next()
+  if (isPublicRoute || isMobileAuthRoute || isAuthRoute) return NextResponse.next()
+  if (nextUrl.pathname === "/" && isLoggedIn) return NextResponse.redirect(new URL("/events", nextUrl))
 
-  if (isAuthRoute) {
-    if (isLoggedIn) return NextResponse.redirect(new URL("/dashboard", nextUrl))
-    return NextResponse.next()
+  // API handlers validate native bearer credentials through the shared auth helper.
+  if (isApiRoute) {
+    if (isLoggedIn || req.headers.get("authorization")?.startsWith("Bearer ")) return NextResponse.next()
+    return NextResponse.json({ error: "Sign in to continue." }, { status: 401 })
   }
 
   if (!isLoggedIn && !isOnboarding) {

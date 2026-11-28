@@ -111,7 +111,7 @@ export async function updateVenue(venueId: string, eventId: string, data: Partia
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
   const venue = await db.venue.update({
-    where: { id: venueId },
+    where: { id: venueId, eventId },
     data: {
       ...data,
       visitDate: data.visitDate ? new Date(data.visitDate) : undefined,
@@ -126,7 +126,7 @@ export async function deleteVenue(venueId: string, eventId: string) {
   const member = await getEventAccess(eventId)
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
-  await db.venue.delete({ where: { id: venueId } })
+  await db.venue.delete({ where: { id: venueId, eventId } })
   revalidatePath(`/events/${eventId}/venue`)
   return { success: true }
 }
@@ -135,7 +135,7 @@ export async function updateVenueStatus(venueId: string, eventId: string, status
   const member = await getEventAccess(eventId)
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
-  await db.venue.update({ where: { id: venueId }, data: { status } })
+  await db.venue.update({ where: { id: venueId, eventId }, data: { status } })
   revalidatePath(`/events/${eventId}/venue`)
   return { success: true }
 }

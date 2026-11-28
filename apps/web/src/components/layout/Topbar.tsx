@@ -12,11 +12,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { Heart, LogOut, Settings, Menu } from "lucide-react"
+import { Heart, LogOut, Settings } from "lucide-react"
 import { signOut, useSession } from "next-auth/react"
 import { initials } from "@/lib/utils"
 import Link from "next/link"
-import { MobileSidebar } from "./MobileSidebar"
 
 export function Topbar() {
   const { wedding } = useWedding()
@@ -24,14 +23,13 @@ export function Topbar() {
   const days = wedding?.weddingDate ? daysUntil(wedding.weddingDate) : null
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b bg-background/95 backdrop-blur px-4 lg:px-6">
+    <header className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center justify-between border-b bg-background/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-6">
       {/* Mobile menu */}
       <div className="flex items-center gap-3 lg:hidden">
-        <MobileSidebar />
-        <div className="flex items-center gap-1.5">
-          <Heart className="h-4 w-4 text-champagne-gold" />
+        <Link href="/events" className="flex min-h-12 items-center gap-1.5">
+          <Heart className="h-4 w-4 text-[#642f39]" />
           <span className="font-serif font-semibold">GettinHitched</span>
-        </div>
+        </Link>
       </div>
 
       {/* Desktop spacer */}
@@ -57,10 +55,10 @@ export function Topbar() {
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-8 w-8 rounded-full p-0">
+            <Button variant="ghost" className="h-12 w-12 rounded-full p-0" aria-label="Account menu">
               <Avatar className="h-8 w-8">
                 <AvatarImage src={session?.user?.image ?? ""} />
-                <AvatarFallback>
+                <AvatarFallback className="bg-[#f2e7e2] text-[#642f39]">
                   {initials(session?.user?.name ?? session?.user?.email ?? "U")}
                 </AvatarFallback>
               </Avatar>

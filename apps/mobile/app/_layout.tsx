@@ -9,7 +9,7 @@ export default function RootLayout() {
     <AppProvider>
       <SafeAreaProvider>
         <StatusBar style="auto" />
-        <Stack>
+        <Stack screenOptions={{ headerStyle: { backgroundColor: "#fbf5f0" }, headerTintColor: "#642f39", headerTitleStyle: { fontWeight: "700" } }}>
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />

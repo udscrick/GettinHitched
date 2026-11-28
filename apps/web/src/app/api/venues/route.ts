@@ -83,7 +83,7 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const venue = await db.venue.update({ where: { id }, data })
+    const venue = await db.venue.update({ where: { id, eventId }, data })
     return NextResponse.json({ venue })
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
@@ -112,7 +112,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    await db.venue.delete({ where: { id } })
+    await db.venue.delete({ where: { id, eventId } })
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

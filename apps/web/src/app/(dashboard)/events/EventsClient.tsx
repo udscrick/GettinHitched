@@ -1,17 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { format } from "date-fns"
-import { Plus, Calendar, Users, CheckSquare, ShoppingBag, Pencil, Trash2, MapPin } from "lucide-react"
+import { Plus, Calendar, Users, ShoppingBag, Pencil, Trash2, MapPin, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogContent, SheetContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
 import { createEvent, updateEvent, deleteEvent } from "@/actions/events"
 import { EVENT_TYPES } from "@/lib/constants/events"
 
@@ -35,24 +33,9 @@ type Props = {
   role: string
 }
 
-const EVENT_TYPE_COLORS: Record<string, string> = {
-  ROKA: "bg-amber-100 text-amber-800",
-  ENGAGEMENT: "bg-pink-100 text-pink-800",
-  MEHENDI: "bg-green-100 text-green-800",
-  HALDI: "bg-yellow-100 text-yellow-800",
-  SANGEET: "bg-purple-100 text-purple-800",
-  TILAK: "bg-orange-100 text-orange-800",
-  BARAAT: "bg-red-100 text-red-800",
-  WEDDING_CEREMONY: "bg-rose-100 text-rose-800",
-  RECEPTION: "bg-blue-100 text-blue-800",
-  GRIHA_PRAVESH: "bg-teal-100 text-teal-800",
-  CUSTOM: "bg-gray-100 text-gray-800",
-}
-
 const emptyForm = { name: "", type: "CUSTOM", date: "", startTime: "", endTime: "", location: "", description: "" }
 
 export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName, role }: Props) {
-  const router = useRouter()
   const [localEvents, setLocalEvents] = useState(events)
   const [showDialog, setShowDialog] = useState(false)
   const [editingEvent, setEditingEvent] = useState<EventWithCounts | null>(null)
@@ -61,6 +44,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
   const canEdit = role !== "VIEWER"
+  const canDelete = role === "OWNER" || role === "ADMIN"
 
   function openCreate() {
     setEditingEvent(null)
@@ -119,107 +103,59 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
   const typeLabel = (type: string) => EVENT_TYPES.find(t => t.value === type)?.label ?? type
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-foreground">Events</h1>
-          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-            {partnerOneName} &amp; {partnerTwoName} — all functions and celebrations
-          </p>
-        </div>
-        {canEdit && (
-          <Button variant="gold" onClick={openCreate} className="shrink-0">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Event
-          </Button>
-        )}
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4 sm:space-y-6">
+      <header className="rounded-3xl bg-[#f2e7e2] p-5 text-[#392623] sm:p-7">
+        <p className="break-words text-base font-semibold text-[#642f39]">{partnerOneName} &amp; {partnerTwoName}</p>
+        <h1 className="mt-1 text-4xl font-bold tracking-tight">Your events</h1>
+        <p className="mt-2 text-base text-[#594340]">Choose a wedding function to open its plan.</p>
+      </header>
+
+      {canEdit && (
+        <Button size="touch" variant="outline" onClick={openCreate} className="w-full sm:w-auto">
+          <Plus /> Add event
+        </Button>
+      )}
 
       {localEvents.length === 0 ? (
-        <div className="text-center py-20 border-2 border-dashed rounded-xl">
-          <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-          <h3 className="font-serif text-xl font-semibold mb-2">No events yet</h3>
-          <p className="text-muted-foreground mb-6">
-            Add your first event — Mehendi, Sangeet, Wedding Ceremony, Reception, and more.
-          </p>
-          {canEdit && (
-            <Button variant="gold" onClick={openCreate}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add First Event
-            </Button>
-          )}
+        <div className="rounded-2xl border border-dashed bg-card p-6 text-center">
+          <p className="text-lg font-bold">No events yet</p>
+          <p className="mt-1 text-base text-muted-foreground">{canEdit ? "Add your first wedding function to get started." : "Events will appear here when they are added."}</p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <ul className="grid gap-3 md:grid-cols-2">
           {localEvents.map(ev => (
-            <Card
-              key={ev.id}
-              className="cursor-pointer hover:shadow-md transition-shadow border-l-4"
-              style={{ borderLeftColor: "#C9A96E" }}
-              onClick={() => router.push(`/events/${ev.id}`)}
-            >
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${EVENT_TYPE_COLORS[ev.type] ?? EVENT_TYPE_COLORS.CUSTOM}`}>
-                        {typeLabel(ev.type)}
-                      </span>
-                    </div>
-                    <CardTitle className="text-lg font-serif truncate">{ev.name}</CardTitle>
-                  </div>
-                  {canEdit && (
-                    <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(ev)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setDeleteId(ev.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  )}
+            <li key={ev.id} className="min-w-0 rounded-2xl border bg-card shadow-sm">
+              <Link href={`/events/${ev.id}`} className="group flex min-h-24 items-center gap-3 rounded-2xl p-4 hover:bg-[#fbf4f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#642f39]">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f2e7e2] text-[#642f39]"><Calendar className="size-6" aria-hidden="true" /></span>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="break-words text-lg font-bold leading-tight">{ev.name}</span>
+                  <span className="break-words text-base text-[#5e4c47]">
+                    {ev.date ? format(new Date(ev.date), "d MMM yyyy") : typeLabel(ev.type)}
+                    {ev.startTime && ` · ${ev.startTime}`}
+                    {ev.endTime && `–${ev.endTime}`}
+                  </span>
+                  {ev.location && <span className="flex items-center gap-1.5 break-all text-base text-[#5e4c47]"><MapPin className="size-4 shrink-0" aria-hidden="true" />{ev.location}</span>}
+                  <span className="flex flex-wrap gap-x-3 text-sm text-[#5e4c47]">
+                    <span className="flex items-center gap-1"><Users className="size-4" aria-hidden="true" />{ev._count.guests} guests</span>
+                    <span className="flex items-center gap-1"><ShoppingBag className="size-4" aria-hidden="true" />{ev._count.vendors} vendors</span>
+                  </span>
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-[#642f39]" aria-hidden="true" />
+              </Link>
+              {canEdit && (
+                <div className="flex flex-wrap justify-end gap-2 border-t px-2">
+                  <Button size="touch" variant="ghost" onClick={() => openEdit(ev)} aria-label={`Edit ${ev.name}`}><Pencil /> Edit</Button>
+                  {canDelete && <Button size="touch" variant="ghost" className="text-destructive" onClick={() => setDeleteId(ev.id)} aria-label={`Delete ${ev.name}`}><Trash2 /> Delete</Button>}
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {ev.date && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Calendar className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {format(new Date(ev.date), "d MMM yyyy")}
-                      {ev.startTime && ` · ${ev.startTime}`}
-                      {ev.endTime && ` – ${ev.endTime}`}
-                    </span>
-                  </div>
-                )}
-                {ev.location && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{ev.location}</span>
-                  </div>
-                )}
-                <div className="flex gap-4 pt-1">
-                  <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Users className="h-3.5 w-3.5" />
-                    <span>{ev._count.guests} guests</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <CheckSquare className="h-3.5 w-3.5" />
-                    <span>{ev._count.tasks} tasks</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <ShoppingBag className="h-3.5 w-3.5" />
-                    <span>{ev._count.vendors} vendors</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              )}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {/* Create / Edit Dialog */}
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
-        <DialogContent className="max-w-md">
+        <SheetContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-serif">{editingEvent ? "Edit Event" : "Add Event"}</DialogTitle>
           </DialogHeader>
@@ -227,7 +163,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
             <div>
               <Label>Event Type</Label>
               <Select value={form.type} onValueChange={v => setForm({ ...form, type: v })}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger className="mt-1 h-12 text-base">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -240,7 +176,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
             <div>
               <Label>Event Name *</Label>
               <Input
-                className="mt-1"
+                className="mt-1 h-12 text-base"
                 placeholder="e.g. Sharma Family Sangeet"
                 value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })}
@@ -251,7 +187,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
                 <Label>Date</Label>
                 <Input
                   type="date"
-                  className="mt-1"
+                  className="mt-1 h-12 text-base"
                   value={form.date}
                   onChange={e => setForm({ ...form, date: e.target.value })}
                 />
@@ -260,7 +196,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
                 <Label>Start Time</Label>
                 <Input
                   type="time"
-                  className="mt-1"
+                  className="mt-1 h-12 text-base"
                   value={form.startTime}
                   onChange={e => setForm({ ...form, startTime: e.target.value })}
                 />
@@ -269,7 +205,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
             <div>
               <Label>Location / Venue</Label>
               <Input
-                className="mt-1"
+                className="mt-1 h-12 text-base"
                 placeholder="Venue name or address"
                 value={form.location}
                 onChange={e => setForm({ ...form, location: e.target.value })}
@@ -278,7 +214,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
             <div>
               <Label>Description</Label>
               <Input
-                className="mt-1"
+                className="mt-1 h-12 text-base"
                 placeholder="Brief description (optional)"
                 value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
@@ -286,12 +222,12 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDialog(false)}>Cancel</Button>
-            <Button variant="gold" onClick={handleSave} disabled={loading}>
+            <Button variant="outline" size="touch" onClick={() => setShowDialog(false)}>Cancel</Button>
+            <Button variant="action" size="touch" onClick={handleSave} disabled={loading}>
               {editingEvent ? "Save Changes" : "Create Event"}
             </Button>
           </DialogFooter>
-        </DialogContent>
+        </SheetContent>
       </Dialog>
 
       {/* Delete Confirmation */}
@@ -305,7 +241,7 @@ export function EventsClient({ events, weddingId, partnerOneName, partnerTwoName
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteId(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => deleteId && handleDelete(deleteId)} disabled={loading}>
+            <Button variant="destructive" size="touch" onClick={() => deleteId && handleDelete(deleteId)} disabled={loading}>
               Delete
             </Button>
           </DialogFooter>

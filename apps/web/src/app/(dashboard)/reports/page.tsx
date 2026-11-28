@@ -1,3 +1,4 @@
+import { hasRecordedPayment, normalizeRsvp } from "@gettinhitched/types"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { db } from "@/lib/db"
@@ -33,7 +34,7 @@ export default async function ReportsPage() {
 
   // Guest analytics
   const totalGuests = guests.length
-  const confirmed = guests.filter((g) => g.rsvpStatus === "CONFIRMED").length
+  const confirmed = guests.filter((g) => normalizeRsvp(g.rsvpStatus) === "ATTENDING").length
   const declined = guests.filter((g) => g.rsvpStatus === "DECLINED").length
   const pending = guests.filter((g) => g.rsvpStatus === "PENDING").length
   const dietaryNeeds = guests.filter((g) => g.dietaryRestriction || g.dietaryNotes).length
@@ -49,7 +50,7 @@ export default async function ReportsPage() {
   const totalSpent = expenses.reduce((sum, e) => sum + parseFloat(e.amount ?? "0"), 0)
   const totalEstimated = totalSpent
   const totalPaid = expenses
-    .filter((e) => e.paymentStatus === "PAID" || e.paymentStatus === "ADVANCE_GIVEN")
+    .filter((e) => hasRecordedPayment(e.paymentStatus))
     .reduce((sum, e) => sum + parseFloat(e.amount ?? "0"), 0)
   const remaining = totalBudget - totalSpent
 

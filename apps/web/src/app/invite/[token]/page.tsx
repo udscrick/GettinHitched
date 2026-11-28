@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth"
+import { isRegistrationOpen } from "@/lib/registration"
 import { db } from "@/lib/db"
 import { redirect } from "next/navigation"
 import Link from "next/link"
@@ -38,6 +39,8 @@ export default async function InvitePage({
       where: { weddingId: invite.weddingId, userId: session.user.id },
     })
 
+    if (!existing && session.accessCodeId) redirect("/events")
+
     if (!existing) {
       await db.weddingMember.create({
         data: {
@@ -49,7 +52,7 @@ export default async function InvitePage({
       })
     }
 
-    redirect("/dashboard")
+    redirect("/events")
   }
 
   const { wedding } = invite
@@ -93,12 +96,14 @@ export default async function InvitePage({
             Sign In
           </Link>
 
+          {isRegistrationOpen() && (
           <Link
             href={`/sign-up?callbackUrl=${encodeURIComponent(callbackUrl)}`}
             className="block w-full text-center py-2.5 px-4 rounded-lg border border-border font-medium hover:bg-muted/40 transition-colors"
           >
             Create Account
           </Link>
+          )}
         </div>
 
         <p className="text-xs text-center text-muted-foreground mt-4">

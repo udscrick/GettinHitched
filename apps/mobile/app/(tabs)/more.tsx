@@ -17,6 +17,7 @@ const MENU_ITEMS = [
   { emoji: "🌐", label: "Wedding Website", desc: "Public RSVP site", href: "/website" },
   { emoji: "📝", label: "Notes", desc: "Notes & communications", href: "/notes" },
   { emoji: "📊", label: "Reports", desc: "Budget & guest analytics", href: "/reports" },
+  { emoji: "🕒", label: "Activity log", desc: "See changes by access-code collaborators", href: "/activity" },
   { emoji: "⚙️", label: "Settings", desc: "Wedding details & collaborators", href: "/settings" },
 ] as const
 

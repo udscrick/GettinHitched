@@ -1,46 +1,19 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { useWedding } from "@/contexts/WeddingContext"
 import { toast } from "sonner"
-import {
-  createGuest,
-  updateGuest,
-  deleteGuest,
-  updateGuestRSVP,
-} from "@/actions/guests"
+import { GUEST_LIST_FILTERS, RSVP_OPTIONS, guestMatchesFilter, normalizeRsvp, rsvpLabel, type GuestListFilter } from "@gettinhitched/types"
+import { createGuest, updateGuest, deleteGuest, updateGuestRSVP, setGuestInviteSent } from "@/actions/guests"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Card, CardContent } from "@/components/ui/card"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Users, Plus, MoreHorizontal, Pencil, Trash2, Search, Filter, Rows3 } from "lucide-react"
+import { Dialog, DialogDescription, DialogHeader, DialogTitle, SheetContent } from "@/components/ui/dialog"
+import { Plus, Pencil, Trash2, Search, Rows3, Users } from "lucide-react"
 import { BulkAddDialog } from "./BulkAddDialog"
 
-interface Guest {
+type Guest = {
   id: string
   firstName: string
   lastName: string
@@ -53,494 +26,255 @@ interface Guest {
   isChild: boolean
   notes: string | null
   address: string | null
-  tableId: string | null
-  table: { id: string; name: string } | null
+  table: { name: string } | null
+  inviteSent: boolean
+  inviteSource: "batch" | "manual" | "none"
 }
 
-interface Table {
-  id: string
-  name: string
-  capacity: number
+const emptyForm = {
+  firstName: "", lastName: "", email: "", phone: "", side: "BOTH", rsvpStatus: "PENDING",
+  dietaryRestriction: "", dietaryNotes: "", isChild: false, notes: "", address: "",
 }
 
-interface Props {
+const dietaryOptions = {
+  VEGETARIAN: "Vegetarian", VEGAN: "Vegan", GLUTEN_FREE: "Gluten-free", KOSHER: "Kosher",
+  HALAL: "Halal", NUT_ALLERGY: "Nut allergy", DAIRY_FREE: "Dairy-free", OTHER: "Other",
+}
+
+const inputClass = "mt-1 h-12 text-base"
+const selectClass = "mt-1 min-h-12 w-full rounded-md border border-input bg-background px-2 text-base"
+const fullName = (guest: Pick<Guest, "firstName" | "lastName">) => [guest.firstName, guest.lastName].filter(Boolean).join(" ")
+
+export function GuestsClient({ eventId, guests, role, startAdding, startFilter }: {
   eventId: string
   guests: Guest[]
-  tables: Table[]
   role: string
-}
-
-const rsvpColors: Record<string, string> = {
-  ATTENDING: "bg-green-100 text-green-800 border-green-200",
-  DECLINED: "bg-red-100 text-red-800 border-red-200",
-  PENDING: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  MAYBE: "bg-gray-100 text-gray-700 border-gray-200",
-}
-
-const sideColors: Record<string, string> = {
-  PARTNER_ONE: "bg-blue-100 text-blue-800 border-blue-200",
-  PARTNER_TWO: "bg-pink-100 text-pink-800 border-pink-200",
-  BOTH: "bg-purple-100 text-purple-800 border-purple-200",
-}
-
-function useSideLabels(): Record<string, string> {
-  const { wedding } = useWedding()
-  return {
-    PARTNER_ONE: wedding?.partnerOneName ?? "Partner 1",
-    PARTNER_TWO: wedding?.partnerTwoName ?? "Partner 2",
-    BOTH: "Both",
-  }
-}
-
-const defaultForm = {
-  firstName: "",
-  lastName: "",
-  email: "",
-  phone: "",
-  side: "BOTH",
-  rsvpStatus: "PENDING",
-  dietaryRestriction: "",
-  dietaryNotes: "",
-  isChild: false,
-  notes: "",
-  address: "",
-}
-
-export function GuestsClient({ eventId, guests, tables, role }: Props) {
+  startAdding: boolean
+  startFilter: GuestListFilter
+}) {
   const router = useRouter()
-  const sideLabels = useSideLabels()
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [bulkOpen, setBulkOpen] = useState(false)
-  const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [editGuest, setEditGuest] = useState<Guest | null>(null)
-  const [form, setForm] = useState(defaultForm)
-  const [loading, setLoading] = useState(false)
-  const [search, setSearch] = useState("")
-  const [filterRsvp, setFilterRsvp] = useState("ALL")
-  const [filterSide, setFilterSide] = useState("ALL")
-
+  const { wedding } = useWedding()
+  const sideLabels = { PARTNER_ONE: wedding?.partnerOneName ?? "Partner 1", PARTNER_TWO: wedding?.partnerTwoName ?? "Partner 2", BOTH: "Both" }
   const canEdit = role !== "VIEWER"
 
-  const filtered = guests.filter((g) => {
-    const name = `${g.firstName} ${g.lastName}`.toLowerCase()
-    if (search && !name.includes(search.toLowerCase())) return false
-    if (filterRsvp !== "ALL" && g.rsvpStatus !== filterRsvp) return false
-    if (filterSide !== "ALL" && g.side !== filterSide) return false
-    return true
-  })
+  const [formOpen, setFormOpen] = useState(startAdding && canEdit)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [editing, setEditing] = useState<Guest | null>(null)
+  const [removing, setRemoving] = useState<Guest | null>(null)
+  const [form, setForm] = useState(emptyForm)
+  const [busy, setBusy] = useState(false)
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null)
+  const [formError, setFormError] = useState("")
+  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useState<string>(startFilter)
+  const [sideFilter, setSideFilter] = useState("")
+  const [rsvpFilter, setRsvpFilter] = useState("")
 
-  function openAdd() {
-    setEditGuest(null)
-    setForm(defaultForm)
-    setDialogOpen(true)
+  const filtered = guests.filter(guest =>
+    fullName(guest).toLowerCase().includes(search.trim().toLowerCase()) &&
+    guestMatchesFilter(guest, filter) &&
+    (!sideFilter || guest.side === sideFilter) &&
+    (!rsvpFilter || normalizeRsvp(guest.rsvpStatus) === rsvpFilter)
+  )
+
+  function closeForm() {
+    setFormOpen(false)
+    if (startAdding) router.replace(`/events/${eventId}/guests`, { scroll: false })
   }
 
-  function openEdit(guest: Guest) {
-    setEditGuest(guest)
-    setForm({
-      firstName: guest.firstName,
-      lastName: guest.lastName,
-      email: guest.email ?? "",
-      phone: guest.phone ?? "",
-      side: guest.side,
-      rsvpStatus: guest.rsvpStatus,
-      dietaryRestriction: guest.dietaryRestriction ?? "",
-      dietaryNotes: guest.dietaryNotes ?? "",
-      isChild: guest.isChild,
-      notes: guest.notes ?? "",
-      address: guest.address ?? "",
-    })
-    setDialogOpen(true)
+  function openForm(guest: Guest | null) {
+    setEditing(guest)
+    setForm(guest ? {
+      firstName: guest.firstName, lastName: guest.lastName, email: guest.email ?? "", phone: guest.phone ?? "",
+      side: guest.side, rsvpStatus: normalizeRsvp(guest.rsvpStatus), dietaryRestriction: guest.dietaryRestriction ?? "",
+      dietaryNotes: guest.dietaryNotes ?? "", isChild: guest.isChild, notes: guest.notes ?? "", address: guest.address ?? "",
+    } : emptyForm)
+    setFormError("")
+    setFormOpen(true)
   }
 
-  async function handleSubmit() {
-    setLoading(true)
+  function change<K extends keyof typeof form>(field: K, value: typeof form[K]) {
+    setForm(current => ({ ...current, [field]: value }))
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setFormError("")
     try {
       const data = {
         ...form,
-        email: form.email || undefined,
-        phone: form.phone || undefined,
-        dietaryRestriction: form.dietaryRestriction || undefined,
-        dietaryNotes: form.dietaryNotes || undefined,
-        notes: form.notes || undefined,
-        address: form.address || undefined,
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        rsvpStatus: editing && normalizeRsvp(editing.rsvpStatus) === form.rsvpStatus ? undefined : form.rsvpStatus,
       }
-      if (editGuest) {
-        const res = await updateGuest(editGuest.id, eventId, data)
-        if (res.error) { toast.error(res.error); return }
-        toast.success("Guest updated!")
-      } else {
-        const res = await createGuest(eventId, data)
-        if (res.error) { toast.error(res.error); return }
-        toast.success("Guest added!")
-      }
-      setDialogOpen(false)
+      const result = editing ? await updateGuest(editing.id, eventId, data) : await createGuest(eventId, data)
+      if (result.error) { setFormError(result.error); return }
+      closeForm()
       router.refresh()
-    } finally {
-      setLoading(false)
-    }
+      toast.success(editing ? "Guest updated" : "Guest added")
+    } catch { setFormError("We couldn’t save the guest. Please try again.") }
+    finally { setBusy(false) }
   }
 
-  async function handleDelete(id: string) {
-    const res = await deleteGuest(id, eventId)
-    if (res.error) { toast.error(res.error); return }
-    toast.success("Guest removed")
-    setDeleteId(null)
-    router.refresh()
+  async function remove() {
+    if (!removing || busy) return
+    setBusy(true)
+    try {
+      const result = await deleteGuest(removing.id, eventId)
+      if (result.error) { toast.error(result.error); return }
+      setRemoving(null)
+      router.refresh()
+      toast.success("Guest removed")
+    } catch { toast.error("We couldn’t remove the guest. Please try again.") }
+    finally { setBusy(false) }
   }
 
-  async function handleRsvp(guestId: string, status: string) {
-    const res = await updateGuestRSVP(guestId, eventId, status)
-    if (res.error) { toast.error(res.error); return }
-    toast.success("RSVP updated")
-    router.refresh()
+  async function setRsvp(id: string, status: string) {
+    setUpdatingStatus(id)
+    try {
+      const result = await updateGuestRSVP(id, eventId, status)
+      if (result.error) { toast.error(result.error); return }
+      router.refresh()
+      toast.success("RSVP updated")
+    } catch { toast.error("We couldn’t update the RSVP. Please try again.") }
+    finally { setUpdatingStatus(null) }
+  }
+
+  async function updateInvite(guest: Guest) {
+    setUpdatingStatus(guest.id)
+    try {
+      const sent = !guest.inviteSent
+      const result = await setGuestInviteSent(guest.id, eventId, sent)
+      if (result.error) { toast.error(result.error); return }
+      router.refresh()
+      toast.success(sent ? "Invitation marked as sent" : "Invitation marked as not sent")
+    } catch { toast.error("We couldn’t update the invitation. Please try again.") }
+    finally { setUpdatingStatus(null) }
   }
 
   return (
-    <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          <div className="relative flex-1 min-w-[160px]">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search guests..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 w-full"
-            />
-          </div>
-          <Select value={filterRsvp} onValueChange={setFilterRsvp}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-36">
-              <Filter className="h-4 w-4 mr-1 shrink-0" />
-              <SelectValue placeholder="RSVP" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All RSVPs</SelectItem>
-              <SelectItem value="ATTENDING">Attending</SelectItem>
-              <SelectItem value="DECLINED">Declined</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="MAYBE">Maybe</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filterSide} onValueChange={setFilterSide}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-36">
-              <SelectValue placeholder="Side" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Sides</SelectItem>
-              <SelectItem value="PARTNER_ONE">{sideLabels.PARTNER_ONE}</SelectItem>
-              <SelectItem value="PARTNER_TWO">{sideLabels.PARTNER_TWO}</SelectItem>
-              <SelectItem value="BOTH">Both</SelectItem>
-            </SelectContent>
-          </Select>
-          {canEdit && (
-            <div className="flex gap-2 ml-auto">
-              <Button variant="outline" onClick={() => setBulkOpen(true)} className="shrink-0">
-                <Rows3 className="h-4 w-4 sm:mr-2" />
-                <span className="hidden sm:inline">Bulk Add</span>
-              </Button>
-              <Button onClick={openAdd} className="shrink-0">
-                <Plus className="h-4 w-4 sm:mr-2" />
-                <span className="hidden sm:inline">Add Guest</span>
-              </Button>
-            </div>
-          )}
-        </div>
+    <section aria-labelledby="guest-heading" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 id="guest-heading" className="text-2xl font-bold">Guest list</h2><p className="text-base text-muted-foreground">{guests.length} guests</p></div>
+        {canEdit && <Button variant="action" size="touch" onClick={() => openForm(null)}><Plus /> Add guest</Button>}
       </div>
 
-      {/* Table */}
-      {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-            <div className="p-4 bg-muted rounded-full">
-              <Users className="h-10 w-10 text-muted-foreground" />
-            </div>
-            <div className="text-center">
-              <p className="font-medium text-lg">No guests yet</p>
-              <p className="text-muted-foreground text-sm mt-1">Start building your guest list</p>
-            </div>
-            {canEdit && (
-              <Button onClick={openAdd}>
-                <Plus className="h-4 w-4 mr-2" />
-                Add First Guest
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="rounded-lg border overflow-hidden overflow-x-auto">
-          <table className="w-full text-sm min-w-[400px]">
-            <thead className="bg-muted/50">
-              <tr>
-                <th className="text-left p-3 font-medium">Name</th>
-                <th className="text-left p-3 font-medium hidden sm:table-cell">Side</th>
-                <th className="text-left p-3 font-medium">RSVP</th>
-                <th className="text-left p-3 font-medium hidden md:table-cell">Dietary</th>
-                <th className="text-left p-3 font-medium hidden lg:table-cell">Table</th>
-                {canEdit && <th className="p-3 w-10"></th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {filtered.map((guest) => (
-                <tr key={guest.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="p-3">
-                    <div className="font-medium">
-                      {guest.firstName} {guest.lastName}
-                      {guest.isChild && (
-                        <span className="ml-2 text-xs text-muted-foreground">(child)</span>
-                      )}
-                    </div>
-                    {guest.email && (
-                      <div className="text-xs text-muted-foreground">{guest.email}</div>
-                    )}
-                  </td>
-                  <td className="p-3 hidden sm:table-cell">
-                    <Badge
-                      variant="outline"
-                      className={sideColors[guest.side] ?? ""}
-                    >
-                      {sideLabels[guest.side] ?? guest.side}
-                    </Badge>
-                  </td>
-                  <td className="p-3">
-                    <Badge
-                      variant="outline"
-                      className={rsvpColors[guest.rsvpStatus] ?? ""}
-                    >
-                      {guest.rsvpStatus}
-                    </Badge>
-                  </td>
-                  <td className="p-3 hidden md:table-cell">
-                    {guest.dietaryRestriction ? (
-                      <span className="text-xs">{guest.dietaryRestriction}</span>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">None</span>
-                    )}
-                  </td>
-                  <td className="p-3 hidden lg:table-cell">
-                    {guest.table ? (
-                      <span className="text-xs">{guest.table.name}</span>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">Unassigned</span>
-                    )}
-                  </td>
-                  {canEdit && (
-                    <td className="p-3">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEdit(guest)}>
-                            <Pencil className="h-4 w-4 mr-2" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => handleRsvp(guest.id, "ATTENDING")}>
-                            ✓ Mark Attending
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleRsvp(guest.id, "DECLINED")}>
-                            ✗ Mark Declined
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleRsvp(guest.id, "MAYBE")}>
-                            ? Mark Maybe
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="text-destructive"
-                            onClick={() => setDeleteId(guest.id)}
-                          >
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-3.5 size-5 text-muted-foreground" aria-hidden="true" />
+          <Input className="h-12 pl-10 text-base" type="search" aria-label="Search guests" placeholder="Search guests" value={search} onChange={event => setSearch(event.target.value)} />
         </div>
+        <select className={`${selectClass} mt-0`} aria-label="Show guests by invitation or RSVP status" value={filter} onChange={event => setFilter(event.target.value)}>
+          {GUEST_LIST_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </div>
+
+      <details className="rounded-xl border bg-card px-3">
+        <summary className="min-h-12 cursor-pointer py-3 font-semibold">More guest tools</summary>
+        <div className="grid gap-2 pb-3 sm:grid-cols-2">
+          <label className="font-medium">Side<select className={selectClass} value={sideFilter} onChange={event => setSideFilter(event.target.value)}>
+            <option value="">All sides</option>
+            {Object.entries(sideLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label className="font-medium">RSVP<select className={selectClass} value={rsvpFilter} onChange={event => setRsvpFilter(event.target.value)}>
+            <option value="">All RSVPs</option>
+            {RSVP_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select></label>
+          {canEdit && <Button variant="outline" size="touch" onClick={() => setBulkOpen(true)}><Rows3 /> Add several guests</Button>}
+        </div>
+      </details>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed bg-card p-6 text-center">
+          <Users className="mx-auto mb-2 size-7 text-[#642f39]" aria-hidden="true" />
+          <p className="text-lg font-bold">{guests.length ? "No matching guests" : "No guests yet"}</p>
+          {!guests.length && canEdit && <p className="mt-1 text-base text-muted-foreground">Use Add guest to start the list.</p>}
+        </div>
+      ) : (
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {filtered.map(guest => (
+            <li key={guest.id} className="min-w-0 rounded-2xl border bg-card p-4">
+              <p className="break-words text-lg font-bold">{fullName(guest)}</p>
+              <div className="my-2 flex flex-wrap gap-2 text-sm font-semibold">
+                <span className={`rounded-lg px-2.5 py-1.5 ${guest.inviteSent ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-950"}`}>{guest.inviteSent ? "Invite sent" : "Invite not sent"}</span>
+                <span className="rounded-lg bg-[#ede8f1] px-2.5 py-1.5 text-[#4d365e]">RSVP · {rsvpLabel(guest.rsvpStatus)}</span>
+              </div>
+              {[guest.email, guest.phone, guest.dietaryRestriction && (dietaryOptions[guest.dietaryRestriction as keyof typeof dietaryOptions] ?? guest.dietaryRestriction), guest.table?.name].filter(Boolean).map(detail => (
+                <p key={detail} className="break-words text-base text-muted-foreground">{detail}</p>
+              ))}
+              {canEdit && (
+                <div className="mt-2 flex flex-wrap items-end gap-2">
+                  <label className="w-full min-w-0 text-sm font-semibold sm:w-auto">Update RSVP
+                    <select aria-label={`RSVP for ${fullName(guest)}`} className={selectClass} value={normalizeRsvp(guest.rsvpStatus)} disabled={updatingStatus !== null} onChange={event => setRsvp(guest.id, event.target.value)}>
+                      {RSVP_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  {guest.inviteSource !== "batch" && (
+                    <Button size="touch" variant="outline" className="whitespace-normal" disabled={updatingStatus !== null} onClick={() => updateInvite(guest)}>
+                      {guest.inviteSent ? "Mark invite not sent" : "Mark invite sent"}
+                    </Button>
+                  )}
+                  <Button size="touch" variant="ghost" onClick={() => openForm(guest)} aria-label={`Edit ${fullName(guest)}`}><Pencil /> Edit</Button>
+                  <Button size="touch" variant="ghost" className="text-destructive" onClick={() => setRemoving(guest)} aria-label={`Remove ${fullName(guest)}`}><Trash2 /> Remove</Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
-      {/* Bulk Add Dialog */}
-      <BulkAddDialog
-        open={bulkOpen}
-        onOpenChange={setBulkOpen}
-        eventId={eventId}
-        sideLabels={sideLabels}
-      />
-
-      {/* Add/Edit Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} eventId={eventId} sideLabels={sideLabels} />
+      <Dialog open={formOpen} onOpenChange={open => { if (!open && !busy) closeForm() }}>
+        <SheetContent>
           <DialogHeader>
-            <DialogTitle className="font-serif">
-              {editGuest ? "Edit Guest" : "Add Guest"}
-            </DialogTitle>
+            <DialogTitle>{editing ? "Edit guest" : "Add guest"}</DialogTitle>
+            <DialogDescription>Start with the guest’s name.</DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
-            <div className="space-y-2">
-              <Label>First Name *</Label>
-              <Input
-                value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                placeholder="Jane"
-              />
+          <form className="space-y-4" onSubmit={save}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="font-semibold">First name<Input className={inputClass} required autoComplete="off" value={form.firstName} onChange={event => change("firstName", event.target.value)} /></label>
+              <label className="font-semibold">Last name (optional)<Input className={inputClass} autoComplete="off" value={form.lastName} onChange={event => change("lastName", event.target.value)} /></label>
             </div>
-            <div className="space-y-2">
-              <Label>Last Name *</Label>
-              <Input
-                value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                placeholder="Smith"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="jane@example.com"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Phone</Label>
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+1 555 0123"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Side</Label>
-              <Select
-                value={form.side}
-                onValueChange={(v) => setForm({ ...form, side: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PARTNER_ONE">{sideLabels.PARTNER_ONE}&apos;s Side</SelectItem>
-                  <SelectItem value="PARTNER_TWO">{sideLabels.PARTNER_TWO}&apos;s Side</SelectItem>
-                  <SelectItem value="BOTH">Both / Mutual</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>RSVP Status</Label>
-              <Select
-                value={form.rsvpStatus}
-                onValueChange={(v) => setForm({ ...form, rsvpStatus: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PENDING">Pending</SelectItem>
-                  <SelectItem value="ATTENDING">Attending</SelectItem>
-                  <SelectItem value="DECLINED">Declined</SelectItem>
-                  <SelectItem value="MAYBE">Maybe</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Dietary Restriction</Label>
-              <Select
-                value={form.dietaryRestriction || "none"}
-                onValueChange={(v) => setForm({ ...form, dietaryRestriction: v === "none" ? "" : v })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  <SelectItem value="VEGETARIAN">Vegetarian</SelectItem>
-                  <SelectItem value="VEGAN">Vegan</SelectItem>
-                  <SelectItem value="GLUTEN_FREE">Gluten-Free</SelectItem>
-                  <SelectItem value="KOSHER">Kosher</SelectItem>
-                  <SelectItem value="HALAL">Halal</SelectItem>
-                  <SelectItem value="NUT_ALLERGY">Nut Allergy</SelectItem>
-                  <SelectItem value="DAIRY_FREE">Dairy-Free</SelectItem>
-                  <SelectItem value="OTHER">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Dietary Notes</Label>
-              <Input
-                value={form.dietaryNotes}
-                onChange={(e) => setForm({ ...form, dietaryNotes: e.target.value })}
-                placeholder="Additional details..."
-              />
-            </div>
-            <div className="col-span-2 space-y-2">
-              <Label>Address</Label>
-              <Input
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                placeholder="123 Main St, City, State"
-              />
-            </div>
-            <div className="col-span-2 space-y-2">
-              <Label>Notes</Label>
-              <Textarea
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                placeholder="Any additional notes..."
-                rows={2}
-              />
-            </div>
-            <div className="col-span-2 flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="isChild"
-                checked={form.isChild}
-                onChange={(e) => setForm({ ...form, isChild: e.target.checked })}
-                className="rounded"
-              />
-              <Label htmlFor="isChild">This guest is a child</Label>
-            </div>
+            <details open={editing ? true : undefined} className="rounded-xl border px-3">
+              <summary className="min-h-12 cursor-pointer py-3 font-semibold">More details</summary>
+              <div className="grid gap-3 pb-3 sm:grid-cols-2">
+                <label className="font-medium">Phone<Input type="tel" className={inputClass} value={form.phone} onChange={event => change("phone", event.target.value)} /></label>
+                <label className="font-medium">Email<Input type="email" className={inputClass} value={form.email} onChange={event => change("email", event.target.value)} /></label>
+                <label className="font-medium">Side<select className={selectClass} value={form.side} onChange={event => change("side", event.target.value)}>
+                  {Object.entries(sideLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select></label>
+                <label className="font-medium">RSVP<select className={selectClass} value={form.rsvpStatus} onChange={event => change("rsvpStatus", event.target.value)}>
+                  {RSVP_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select></label>
+                <label className="font-medium">Dietary restriction<select className={selectClass} value={form.dietaryRestriction} onChange={event => change("dietaryRestriction", event.target.value)}>
+                  <option value="">None</option>
+                  {Object.entries(dietaryOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select></label>
+                <label className="font-medium">Dietary notes<Input className={inputClass} value={form.dietaryNotes} onChange={event => change("dietaryNotes", event.target.value)} /></label>
+                <label className="font-medium sm:col-span-2">Address<Input className={inputClass} value={form.address} onChange={event => change("address", event.target.value)} /></label>
+                <label className="font-medium sm:col-span-2">Notes<Textarea className="mt-1 text-base" value={form.notes} onChange={event => change("notes", event.target.value)} /></label>
+                <label className="flex min-h-12 items-center gap-2 font-medium sm:col-span-2"><input type="checkbox" checked={form.isChild} onChange={event => change("isChild", event.target.checked)} />This guest is a child</label>
+              </div>
+            </details>
+            {formError && <p role="alert" className="text-base text-destructive">{formError}</p>}
+            <Button type="submit" size="touch" variant="action" className="w-full" disabled={busy}>{busy ? "Saving…" : "Save guest"}</Button>
+          </form>
+        </SheetContent>
+      </Dialog>
+      <Dialog open={!!removing} onOpenChange={open => { if (!open && !busy) setRemoving(null) }}>
+        <SheetContent>
+          <DialogHeader>
+            <DialogTitle>Remove guest?</DialogTitle>
+            <DialogDescription>{removing && fullName(removing)} will be removed from this event.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="touch" variant="outline" disabled={busy} onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button size="touch" variant="destructive" disabled={busy} onClick={remove}>Remove</Button>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit} disabled={loading}>
-              {loading ? "Saving..." : editGuest ? "Update Guest" : "Add Guest"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </SheetContent>
       </Dialog>
-
-      {/* Delete Confirm Dialog */}
-      <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove Guest</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Are you sure you want to remove this guest? This action cannot be undone.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteId && handleDelete(deleteId)}
-            >
-              Remove Guest
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </section>
   )
 }

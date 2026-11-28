@@ -1,13 +1,15 @@
 import { z } from "zod"
+import { normalizeRsvp } from "@gettinhitched/types"
 
 export const guestSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
+  firstName: z.string().trim().min(1, "Enter a first name."),
+  lastName: z.string().trim().default(""),
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().optional(),
   side: z.enum(["PARTNER_ONE", "PARTNER_TWO", "BOTH"]).default("BOTH"),
-  groupId: z.string().optional(),
-  rsvpStatus: z.enum(["PENDING", "ATTENDING", "DECLINED", "MAYBE"]).default("PENDING"),
+  groupId: z.string().optional().nullable(),
+  tableId: z.string().optional().nullable(),
+  rsvpStatus: z.enum(["PENDING", "ATTENDING", "CONFIRMED", "DECLINED", "MAYBE"]).transform(normalizeRsvp).default("PENDING"),
   dietaryRestriction: z.string().optional(),
   dietaryNotes: z.string().optional(),
   mealChoice: z.string().optional(),

@@ -1,6 +1,6 @@
 import { Tabs, Redirect } from "expo-router"
 import { View, ActivityIndicator } from "react-native"
-import { LayoutDashboard, Users, DollarSign, CheckSquare, MoreHorizontal } from "lucide-react-native"
+import { CalendarDays, Users, DollarSign, CheckSquare, MoreHorizontal } from "lucide-react-native"
 import { useApp } from "../../contexts/AppContext"
 
 export default function TabLayout() {
@@ -20,8 +20,10 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#C9A96E",
-        tabBarInactiveTintColor: "#8B7355",
+        tabBarActiveTintColor: "#642f39",
+        tabBarInactiveTintColor: "#594340",
+        tabBarLabelStyle: { fontSize: 13, fontWeight: "600" },
+        tabBarItemStyle: { minHeight: 48 },
         tabBarStyle: { backgroundColor: "#FFFFFF", borderTopColor: "#EDE0D4" },
         headerStyle: { backgroundColor: "#FDF8F5" },
         headerTitleStyle: { color: "#3D2B1F", fontWeight: "700" },
@@ -31,8 +33,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Dashboard",
-          tabBarIcon: ({ color, size }) => <LayoutDashboard color={color} size={size} />,
+          title: "Events",
+          tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -45,7 +47,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="budget"
         options={{
-          title: "Budget",
+          title: "Expenses",
           tabBarIcon: ({ color, size }) => <DollarSign color={color} size={size} />,
         }}
       />

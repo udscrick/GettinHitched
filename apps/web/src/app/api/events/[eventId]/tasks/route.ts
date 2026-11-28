@@ -72,7 +72,7 @@ export async function PUT(req: Request, { params }: { params: { eventId: string 
     if (!id) return NextResponse.json({ error: "Task id required" }, { status: 400 })
 
     const task = await db.task.update({
-      where: { id },
+      where: { id, eventId: params.eventId },
       data: {
         ...(data.title !== undefined && { title: data.title }),
         ...(data.description !== undefined && { description: data.description }),
@@ -107,7 +107,7 @@ export async function DELETE(req: Request, { params }: { params: { eventId: stri
     const id = searchParams.get("id")
     if (!id) return NextResponse.json({ error: "Task id required" }, { status: 400 })
 
-    await db.task.delete({ where: { id } })
+    await db.task.delete({ where: { id, eventId: params.eventId } })
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

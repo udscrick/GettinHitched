@@ -26,6 +26,8 @@ model User {
   notes           Note[]
   expenseComments    ExpenseComment[]
   expenseActivities  ExpenseActivity[]
+  accessCode         AccessCode?
+  familyAccess       FamilyAccessProfile?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -113,9 +115,66 @@ model Wedding {
   announcements     Announcement[]
   websiteSections   WebsiteSection[]
   expenseActivities ExpenseActivity[]
+  accessCodes       AccessCode[]
+  familyAccessCode  FamilyAccessCode?
+  activity          WeddingActivity[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model AccessCode {
+  id        String    @id @default(cuid())
+  weddingId String
+  userId    String    @unique
+  codeHash  String    @unique
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId])
+}
+
+model FamilyAccessCode {
+  id        String    @id @default(cuid())
+  weddingId String    @unique
+  codeHash  String    @unique
+  version   Int       @default(1)
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  wedding  Wedding               @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  profiles FamilyAccessProfile[]
+}
+
+model FamilyAccessProfile {
+  id       String @id @default(cuid())
+  codeId   String
+  userId   String @unique
+  phone    String
+
+  code FamilyAccessCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([codeId, phone])
+}
+
+model WeddingActivity {
+  id        String   @id @default(cuid())
+  weddingId String
+  actorId   String
+  actorName String
+  action    String
+  resource  String
+  target    String?
+  fields    String[]
+  createdAt DateTime @default(now())
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId, createdAt])
 }
 
 model WeddingInvite {

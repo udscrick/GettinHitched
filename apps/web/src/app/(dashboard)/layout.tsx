@@ -1,9 +1,13 @@
+import type { Viewport } from "next"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { db } from "@/lib/db"
 import { Sidebar } from "@/components/layout/Sidebar"
+import { MobileNav } from "@/components/layout/MobileNav"
 import { Topbar } from "@/components/layout/Topbar"
 import { WeddingProvider } from "@/contexts/WeddingContext"
+
+export const viewport: Viewport = { viewportFit: "cover" }
 
 export default async function DashboardLayout({
   children,
@@ -46,15 +50,16 @@ export default async function DashboardLayout({
         memberRole: role,
       }}
     >
-      <div className="flex h-screen overflow-hidden bg-background">
+      <div className="flex h-dvh overflow-hidden bg-background">
         <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Topbar />
-          <main className="flex-1 overflow-y-auto scrollbar-thin">
-            <div className="container mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-5 lg:px-6 lg:py-6">
+          <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-thin">
+            <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:p-5 lg:p-6">
               {children}
             </div>
           </main>
+          <MobileNav />
         </div>
       </div>
     </WeddingProvider>

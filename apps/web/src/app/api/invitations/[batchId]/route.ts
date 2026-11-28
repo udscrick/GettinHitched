@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
-import { db } from "@/lib/db"
-import { revalidatePath } from "next/cache"
+import { deleteBatch } from "@/actions/invitations"
 
-export async function DELETE(
-  _req: Request,
-  { params }: { params: { batchId: string } }
-) {
-  const session = await auth()
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-  await db.invitationBatch.delete({ where: { id: params.batchId } })
-
-  revalidatePath("/invitations")
-  return NextResponse.json({ success: true })
+export async function DELETE(_request: Request, { params }: { params: { batchId: string } }) {
+  try {
+    await deleteBatch(params.batchId)
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    if (error instanceof Error && error.message === "Invitation batch not found.") {
+      return NextResponse.json({ error: error.message }, { status: 404 })
+    }
+    throw error
+  }
 }

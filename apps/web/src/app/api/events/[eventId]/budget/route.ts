@@ -1,157 +1,55 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { getEventMember } from "@/lib/event-overview"
+import { createExpense, updateExpense, deleteExpense, createCategory, updateCategory, deleteCategory } from "@/actions/budget"
 
-async function getAccess(eventId: string, userId: string) {
-  const event = await db.event.findUnique({ where: { id: eventId } })
-  if (!event) return null
-  const member = await db.weddingMember.findFirst({
-    where: { weddingId: event.weddingId, userId },
-  })
-  return member ? { event, member } : null
+type RouteContext = { params: { eventId: string } }
+
+async function getAccess(eventId: string) {
+  const session = await auth()
+  return session?.user.id ? getEventMember(eventId, session.user.id) : null
 }
 
-export async function GET(req: Request, { params }: { params: { eventId: string } }) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const access = await getAccess(params.eventId, session.user.id)
-    if (!access) return NextResponse.json({ error: "Not found" }, { status: 404 })
-
-    const [categories, expenses] = await Promise.all([
-      db.expenseCategory.findMany({
-        where: { weddingId: access.event.weddingId },
-        orderBy: { sortOrder: "asc" },
-      }),
-      db.expense.findMany({
-        where: { eventId: params.eventId },
-        include: { category: true, vendor: { select: { id: true, name: true } } },
-        orderBy: { createdAt: "desc" },
-      }),
-    ])
-
-    return NextResponse.json({ categories, expenses })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+function resultResponse(result: { error?: string }) {
+  return NextResponse.json(result, { status: result.error ? 400 : 200 })
 }
 
-export async function POST(req: Request, { params }: { params: { eventId: string } }) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+export async function GET(_request: Request, { params }: RouteContext) {
+  const member = await getAccess(params.eventId)
+  if (!member) return NextResponse.json({ error: "Event not found." }, { status: 404 })
 
-    const access = await getAccess(params.eventId, session.user.id)
-    if (!access || access.member.role === "VIEWER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const body = await req.json()
-
-    if (body.type === "category") {
-      const category = await db.expenseCategory.create({
-        data: {
-          weddingId: access.event.weddingId,
-          name: body.name,
-          color: body.color ?? "#f9a8c9",
-          icon: body.icon,
-        },
-      })
-      return NextResponse.json({ category })
-    }
-
-    const expense = await db.expense.create({
-      data: {
-        eventId: params.eventId,
-        title: body.title,
-        description: body.description,
-        categoryId: body.categoryId,
-        vendorId: body.vendorId,
-        amount: body.amount ?? "0",
-        paymentStatus: body.paymentStatus ?? "PENDING",
-        paidBy: body.paidBy ?? null,
-        expenseDate: body.expenseDate ? new Date(body.expenseDate) : null,
-        notes: body.notes,
-      },
-      include: { category: true },
-    })
-
-    return NextResponse.json({ expense })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+  const [categories, expenses] = await Promise.all([
+    db.expenseCategory.findMany({ where: { weddingId: member.weddingId }, orderBy: { sortOrder: "asc" } }),
+    db.expense.findMany({
+      where: { eventId: params.eventId },
+      include: { category: true, vendor: { select: { id: true, name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ])
+  return NextResponse.json({ categories, expenses })
 }
 
-export async function PUT(req: Request, { params }: { params: { eventId: string } }) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    const access = await getAccess(params.eventId, session.user.id)
-    if (!access || access.member.role === "VIEWER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const body = await req.json()
-    const { id, type, ...data } = body
-    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 })
-
-    if (type === "category") {
-      const category = await db.expenseCategory.update({
-        where: { id },
-        data: {
-          ...(data.name !== undefined && { name: data.name }),
-          ...(data.color !== undefined && { color: data.color }),
-        },
-      })
-      return NextResponse.json({ category })
-    }
-
-    const expense = await db.expense.update({
-      where: { id },
-      data: {
-        ...(data.title !== undefined && { title: data.title }),
-        ...(data.amount !== undefined && { amount: data.amount }),
-        ...(data.paymentStatus !== undefined && { paymentStatus: data.paymentStatus }),
-        ...(data.paidBy !== undefined && { paidBy: data.paidBy }),
-        ...(data.categoryId !== undefined && { categoryId: data.categoryId }),
-        ...(data.notes !== undefined && { notes: data.notes }),
-        ...(data.expenseDate !== undefined && {
-          expenseDate: data.expenseDate ? new Date(data.expenseDate) : null,
-        }),
-      },
-    })
-
-    return NextResponse.json({ expense })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+export async function POST(request: Request, { params }: RouteContext) {
+  const body = await request.json()
+  return resultResponse(body.type === "category"
+    ? await createCategory(params.eventId, body)
+    : await createExpense(params.eventId, { ...body, amount: body.amount ?? body.totalAmount }))
 }
 
-export async function DELETE(req: Request, { params }: { params: { eventId: string } }) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+export async function PUT(request: Request, { params }: RouteContext) {
+  const { id, type, ...data } = await request.json()
+  if (typeof id !== "string" || !id) return NextResponse.json({ error: "Choose an expense or category." }, { status: 400 })
+  return resultResponse(type === "category"
+    ? await updateCategory(id, params.eventId, data)
+    : await updateExpense(id, params.eventId, { ...data, amount: data.amount ?? data.totalAmount }))
+}
 
-    const access = await getAccess(params.eventId, session.user.id)
-    if (!access || access.member.role === "VIEWER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const { searchParams } = new URL(req.url)
-    const id = searchParams.get("id")
-    const type = searchParams.get("type")
-    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 })
-
-    if (type === "category") {
-      await db.expenseCategory.delete({ where: { id } })
-    } else {
-      await db.expense.delete({ where: { id } })
-    }
-
-    return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const { searchParams } = new URL(request.url)
+  const id = searchParams.get("id")
+  if (!id) return NextResponse.json({ error: "Choose an expense or category." }, { status: 400 })
+  return resultResponse(searchParams.get("type") === "category"
+    ? await deleteCategory(id, params.eventId)
+    : await deleteExpense(id, params.eventId))
 }

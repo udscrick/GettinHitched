@@ -3,9 +3,11 @@
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
 import { signUpSchema } from "@/lib/validations/auth"
+import { isRegistrationOpen } from "@/lib/registration"
 import { signIn } from "@/lib/auth"
 
 export async function registerUser(formData: FormData) {
+  if (!isRegistrationOpen()) return { error: "Registration is by invitation." }
   const raw = {
     name: formData.get("name"),
     email: formData.get("email"),

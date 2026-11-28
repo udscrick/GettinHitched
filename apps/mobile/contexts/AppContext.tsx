@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react"
-import { authApi, weddingApi, setToken, MeUser, Wedding, WeddingEvent } from "../lib/api"
+import { authApi, weddingApi, eventsApi, setToken, MeUser, Wedding, WeddingEvent } from "../lib/api"
 import { storage } from "../lib/storage"
 
 interface AppState {
@@ -13,6 +13,9 @@ interface AppState {
 
 interface AppContextValue extends AppState {
   signIn: (email: string, password: string) => Promise<void>
+  signInWithFamilyCode: (phone: string, code: string, name?: string) => Promise<boolean>
+  signInWithCode: (name: string, code: string) => Promise<void>
+  refreshEvents: () => Promise<void>
   signUp: (name: string, email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   setActiveEventId: (id: string) => void
@@ -61,16 +64,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })
   }, [loadFromToken])
 
+  async function startSession(token: string) {
+    await storage.setToken(token)
+    try {
+      await loadFromToken(token)
+    } catch (error) {
+      setToken(null)
+      await storage.clearToken()
+      throw error
+    }
+  }
+
   const signIn = async (email: string, password: string) => {
     const { token } = await authApi.login(email, password)
-    await storage.setToken(token)
-    await loadFromToken(token)
+    await startSession(token)
   }
+
+  const signInWithFamilyCode = async (phone: string, code: string, name?: string) => {
+    const result = await authApi.loginWithFamilyCode(phone, code, name)
+    if ("needsName" in result) return false
+    await startSession(result.token)
+    return true
+  }
+
+  const signInWithCode = async (name: string, code: string) => {
+    const { token } = await authApi.loginWithCode(name, code)
+    await startSession(token)
+  }
+
+  const refreshEvents = useCallback(async () => {
+    const { events } = await eventsApi.list()
+    setState(current => ({
+      ...current,
+      events,
+      activeEventId: events.some(event => event.id === current.activeEventId) ? current.activeEventId : events[0]?.id ?? null,
+    }))
+  }, [])
 
   const signUp = async (name: string, email: string, password: string) => {
     const { token } = await authApi.register(name, email, password)
-    await storage.setToken(token)
-    await loadFromToken(token)
+    await startSession(token)
   }
 
   const signOut = async () => {
@@ -96,11 +129,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setWedding = (wedding: Wedding) => {
-    setState(s => ({ ...s, wedding }))
+    setState(s => ({ ...s, wedding, role: s.role ?? "OWNER" }))
   }
 
   return (
-    <AppContext.Provider value={{ ...state, signIn, signUp, signOut, setActiveEventId, refreshWedding, setWedding }}>
+    <AppContext.Provider value={{ ...state, signIn, signInWithFamilyCode, signInWithCode, signUp, signOut, refreshEvents, setActiveEventId, refreshWedding, setWedding }}>
       {children}
     </AppContext.Provider>
   )

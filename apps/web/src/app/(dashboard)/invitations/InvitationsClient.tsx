@@ -58,6 +58,8 @@ interface Invitation {
 
 interface Batch {
   id: string
+  eventId: string
+  eventName: string
   name: string
   type: string
   method: string
@@ -68,13 +70,14 @@ interface Batch {
 
 interface Guest {
   id: string
+  eventId: string
   firstName: string
   lastName: string
   email: string | null
 }
 
 interface Props {
-  weddingId: string
+  events: { id: string; name: string }[]
   batches: Batch[]
   allGuests: Guest[]
   role: string
@@ -88,22 +91,25 @@ const defaultForm = {
   notes: "",
 }
 
-export function InvitationsClient({ weddingId, batches, allGuests, role }: Props) {
+export function InvitationsClient({ events, batches, allGuests, role }: Props) {
   const router = useRouter()
   const [batchDialogOpen, setBatchDialogOpen] = useState(false)
   const [addGuestsDialogOpen, setAddGuestsDialogOpen] = useState(false)
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null)
   const [form, setForm] = useState(defaultForm)
+  const [eventId, setEventId] = useState(events[0]?.id ?? "")
   const [selectedGuests, setSelectedGuests] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
 
   const canEdit = role !== "VIEWER"
+  const batchGuests = allGuests.filter(guest => guest.eventId === batches.find(batch => batch.id === selectedBatchId)?.eventId)
 
   async function handleCreateBatch() {
+    if (!eventId) { toast.error("Choose an event"); return }
     if (!form.name) { toast.error("Batch name is required"); return }
     setLoading(true)
     try {
-      const res = await createBatch(weddingId, {
+      const res = await createBatch(eventId, {
         name: form.name,
         type: form.type,
         method: form.method,
@@ -371,7 +377,14 @@ export function InvitationsClient({ weddingId, batches, allGuests, role }: Props
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Batch Name *</Label>
+              <label className="block text-base font-semibold">
+              Event
+              <select className="mt-1 min-h-12 w-full rounded-md border border-input bg-background px-3 text-base" value={eventId} onChange={event => setEventId(event.target.value)}>
+                {!events.length && <option value="">Add an event first</option>}
+                {events.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}
+              </select>
+            </label>
+            <Label>Batch Name *</Label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -432,7 +445,8 @@ export function InvitationsClient({ weddingId, batches, allGuests, role }: Props
               Select guests to add to this invitation batch:
             </p>
             <div className="space-y-1 max-h-64 overflow-y-auto border rounded-lg p-2">
-              {allGuests.map((guest) => (
+              {batchGuests.length === 0 && <p className="text-base text-muted-foreground">Add guests to this event first.</p>}
+              {batchGuests.map((guest) => (
                 <div
                   key={guest.id}
                   className="flex items-center gap-2 p-2 rounded hover:bg-muted/30 cursor-pointer"

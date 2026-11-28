@@ -19,7 +19,7 @@ async function getEventAccess(eventId: string) {
   const member = await db.weddingMember.findFirst({
     where: { weddingId: event.weddingId, userId: session.user.id },
   })
-  return member ? event : null
+  return member && member.role !== "VIEWER" ? { ...event, memberRole: member.role } : null
 }
 
 export async function createEvent(weddingId: string, data: {
@@ -36,11 +36,14 @@ export async function createEvent(weddingId: string, data: {
   const member = await getWeddingAccess(weddingId)
   if (!member || member.role === "VIEWER") return { error: "Unauthorized" }
 
+  if (typeof data.name !== "string" || !data.name.trim()) return { error: "Enter an event name." }
+  if (data.date && !Number.isFinite(Date.parse(data.date))) return { error: "Enter a valid event date." }
+
   const count = await db.event.count({ where: { weddingId } })
   const event = await db.event.create({
     data: {
       weddingId,
-      name: data.name,
+      name: data.name.trim(),
       type: data.type,
       date: data.date ? new Date(data.date) : null,
       startTime: data.startTime,
@@ -54,6 +57,7 @@ export async function createEvent(weddingId: string, data: {
   })
 
   revalidatePath("/events")
+  revalidatePath("/activity")
   return { success: true, event }
 }
 
@@ -71,15 +75,20 @@ export async function updateEvent(eventId: string, data: {
   const event = await getEventAccess(eventId)
   if (!event) return { error: "Unauthorized" }
 
+  if (data.name !== undefined && (typeof data.name !== "string" || !data.name.trim())) return { error: "Enter an event name." }
+  if (data.date && !Number.isFinite(Date.parse(data.date))) return { error: "Enter a valid event date." }
+
   const updated = await db.event.update({
     where: { id: eventId },
     data: {
       ...data,
+      name: data.name?.trim(),
       date: data.date !== undefined ? (data.date ? new Date(data.date) : null) : undefined,
     },
   })
 
   revalidatePath("/events")
+  revalidatePath("/activity")
   revalidatePath(`/events/${eventId}`)
   return { success: true, event: updated }
 }
@@ -88,17 +97,11 @@ export async function deleteEvent(eventId: string) {
   const event = await getEventAccess(eventId)
   if (!event) return { error: "Unauthorized" }
 
-  const member = await db.weddingMember.findFirst({
-    where: { weddingId: event.weddingId },
-    orderBy: { joinedAt: "asc" },
-  })
-  // Only OWNER / ADMIN can delete events
-  if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
-    return { error: "Unauthorized" }
-  }
+  if (event.memberRole !== "OWNER" && event.memberRole !== "ADMIN") return { error: "Only wedding owners and admins can delete events." }
 
   await db.event.delete({ where: { id: eventId } })
   revalidatePath("/events")
+  revalidatePath("/activity")
   return { success: true }
 }
 
@@ -108,10 +111,11 @@ export async function reorderEvents(weddingId: string, orderedIds: string[]) {
 
   await Promise.all(
     orderedIds.map((id, index) =>
-      db.event.update({ where: { id }, data: { sortOrder: index } })
+      db.event.update({ where: { id, weddingId }, data: { sortOrder: index } })
     )
   )
   revalidatePath("/events")
+  revalidatePath("/activity")
   return { success: true }
 }
 

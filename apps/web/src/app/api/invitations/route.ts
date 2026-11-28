@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { revalidatePath } from "next/cache"
+import { createBatch } from "@/actions/invitations"
 
 export async function GET() {
   const session = await auth()
@@ -49,26 +49,7 @@ export async function POST(req: Request) {
   if (!name?.trim()) return NextResponse.json({ error: "Name is required" }, { status: 400 })
   if (!eventId) return NextResponse.json({ error: "eventId is required" }, { status: 400 })
 
-  const event = await db.event.findUnique({ where: { id: eventId } })
-  if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 })
-
-  const member = await db.weddingMember.findFirst({
-    where: { weddingId: event.weddingId, userId: session.user.id },
-  })
-  if (!member) return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
-
-  const batch = await db.invitationBatch.create({
-    data: {
-      eventId,
-      name,
-      type: type ?? "WEDDING",
-      method: method ?? "MAIL",
-      rsvpDeadline: rsvpDeadline ? new Date(rsvpDeadline) : undefined,
-      notes: notes || null,
-    },
-    include: { invitations: { include: { guest: { select: { id: true, firstName: true, lastName: true, email: true } } } } },
-  })
-
-  revalidatePath("/invitations")
+  const batch = await createBatch(eventId, { name, type, method, rsvpDeadline, notes })
+  if (!batch) return NextResponse.json({ error: "Choose an editable event." }, { status: 403 })
   return NextResponse.json({ batch })
 }

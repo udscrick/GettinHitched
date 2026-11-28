@@ -1,110 +1,58 @@
 import { auth } from "@/lib/auth"
-import { db } from "@/lib/db"
 import { redirect, notFound } from "next/navigation"
 import Link from "next/link"
-import { format } from "date-fns"
-import { Calendar, MapPin, Users, CheckSquare, ShoppingBag, DollarSign, Building2, ChevronRight } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  CalendarDays, ChevronRight, ClipboardList, Mail, MapPin, Plus, Receipt, Store, UserCheck, Users,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { formatCurrency } from "@/lib/utils"
-
-const EVENT_TYPE_LABELS: Record<string, string> = {
-  ROKA: "Roka", ENGAGEMENT: "Engagement", MEHENDI: "Mehendi", HALDI: "Haldi",
-  SANGEET: "Sangeet", TILAK: "Tilak / Sagan", BARAAT: "Baraat",
-  WEDDING_CEREMONY: "Wedding Ceremony", RECEPTION: "Reception",
-  GRIHA_PRAVESH: "Griha Pravesh", CUSTOM: "Custom",
-}
+import { getEventMember, getEventOverview } from "@/lib/event-overview"
 
 export default async function EventOverviewPage({ params }: { params: { eventId: string } }) {
   const session = await auth()
-  if (!session?.user?.id) redirect("/sign-in")
-
-  const event = await db.event.findUnique({
-    where: { id: params.eventId },
-    include: {
-      _count: { select: { guests: true, tasks: true, vendors: true, venues: true } },
-      guests: { where: { rsvpStatus: "CONFIRMED" }, select: { id: true } },
-      tasks: { where: { isCompleted: true }, select: { id: true } },
-      expenses: { select: { amount: true, paymentStatus: true } },
-    },
-  })
-  if (!event) notFound()
-
-  const member = await db.weddingMember.findFirst({
-    where: { weddingId: event.weddingId, userId: session.user.id },
-    include: { wedding: { select: { currency: true } } },
-  })
-  if (!member) redirect("/events")
-  const currency = member.wedding.currency ?? "INR"
-
-  const totalBudget = event.expenses.reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
-  const totalPaid = event.expenses
-    .filter((e) => e.paymentStatus === "PAID")
-    .reduce((s, e) => s + parseFloat(e.amount || "0"), 0)
-  const confirmedGuests = event.guests.length
-  const completedTasks = event.tasks.length
+  if (!session?.user.id) redirect("/sign-in")
+  const [overview, member] = await Promise.all([
+    getEventOverview(params.eventId, session.user.id),
+    getEventMember(params.eventId, session.user.id),
+  ])
+  if (!overview || !member) notFound()
 
   const base = `/events/${params.eventId}`
-
-  const quickLinks = [
-    { label: "Guests & RSVPs", href: `${base}/guests`, icon: Users, stat: `${event._count.guests} guests`, sub: `${confirmedGuests} confirmed` },
-    { label: "Budget & Expenses", href: `${base}/budget`, icon: DollarSign, stat: `${formatCurrency(totalPaid, currency)} paid`, sub: `of ${formatCurrency(totalBudget, currency)}` },
-    { label: "Vendors", href: `${base}/vendors`, icon: ShoppingBag, stat: `${event._count.vendors} vendors`, sub: "booked & researching" },
-    { label: "Venue", href: `${base}/venue`, icon: Building2, stat: `${event._count.venues} venues`, sub: "considered" },
-    { label: "Tasks", href: `${base}/tasks`, icon: CheckSquare, stat: `${completedTasks}/${event._count.tasks}`, sub: "tasks completed" },
+  const sections = [
+    { title: "Expenses", primary: `${overview.expenseCount} recorded`, href: `${base}/budget`, icon: Receipt, color: "bg-[#efe2d8] text-[#683820]" },
+    { title: "Guest list", primary: `${overview.guestCount} guests`, href: `${base}/guests`, icon: Users, color: "bg-[#e6e8f4] text-[#3e4376]" },
+    { title: "Invitations", primary: `${overview.invitedCount} sent`, secondary: `${overview.guestCount - overview.invitedCount} not sent`, href: `${base}/guests?filter=invite-pending`, icon: Mail, color: "bg-[#f3e3eb] text-[#763c58]" },
+    { title: "RSVPs", primary: `${overview.repliedCount} received`, secondary: `${overview.guestCount - overview.repliedCount} awaiting reply`, href: `${base}/guests?filter=rsvp-pending`, icon: UserCheck, color: "bg-[#e1ece3] text-[#365743]" },
+    { title: "Vendors", primary: `${overview.vendorCount} vendors`, href: `${base}/vendors`, icon: Store, color: "bg-[#f2e8cd] text-[#674b1d]" },
+    { title: "Functions", primary: "View all wedding functions", href: "/events", icon: CalendarDays, color: "bg-[#e9e1f0] text-[#604573]" },
+    { title: "Venue", primary: `${overview.venueCount} saved`, href: `${base}/venue`, icon: MapPin, color: "bg-[#e2ebe9] text-[#365651]" },
+    { title: "Tasks", primary: `${overview.taskCount} tasks`, href: `${base}/tasks`, icon: ClipboardList, color: "bg-[#f2e8cd] text-[#674b1d]" },
   ]
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Event header */}
-      <div>
-        <div className="inline-block text-xs font-medium px-2 py-0.5 rounded-full bg-champagne/30 text-champagne-gold mb-2">
-          {EVENT_TYPE_LABELS[event.type] ?? event.type}
+    <>
+      {member.role !== "VIEWER" && (
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <Button asChild size="touch" variant="action" className="whitespace-normal px-2">
+            <Link href={`${base}/budget?add=1`}><Plus /> Add expense</Link>
+          </Button>
+          <Button asChild size="touch" variant="outline" className="whitespace-normal px-2">
+            <Link href={`${base}/guests?add=1`}><Plus /> Add guest</Link>
+          </Button>
         </div>
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold">{event.name}</h1>
-        <div className="flex flex-wrap gap-4 mt-3 text-sm text-muted-foreground">
-          {event.date && (
-            <div className="flex items-center gap-1.5">
-              <Calendar className="h-4 w-4" />
-              {format(new Date(event.date), "EEEE, d MMMM yyyy")}
-              {event.startTime && ` · ${event.startTime}`}
-              {event.endTime && ` – ${event.endTime}`}
-            </div>
-          )}
-          {event.location && (
-            <div className="flex items-center gap-1.5">
-              <MapPin className="h-4 w-4" />
-              {event.location}
-            </div>
-          )}
-        </div>
-        {event.description && (
-          <p className="mt-3 text-muted-foreground">{event.description}</p>
-        )}
-      </div>
-
-      {/* Quick-access cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {quickLinks.map(item => (
-          <Link key={item.href} href={item.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <div className="p-2 rounded-lg bg-champagne/20">
-                    <item.icon className="h-5 w-5 text-champagne-gold" />
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm font-medium text-muted-foreground">{item.label}</p>
-                <p className="text-xl font-bold mt-1">{item.stat}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{item.sub}</p>
-              </CardContent>
-            </Card>
+      )}
+      <nav aria-label="Event sections" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {sections.map(({ title, primary, secondary, href, icon: Icon, color }) => (
+          <Link key={title} href={href} className="group flex min-h-24 items-center gap-3 rounded-2xl border bg-card p-3.5 shadow-sm hover:border-[#99716c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#642f39] sm:p-4">
+            <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="size-6" aria-hidden="true" /></span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-lg font-bold leading-tight">{title}</span>
+              <span className="break-words text-base leading-snug text-[#5e4c47]">{primary}</span>
+              {secondary && <span className="text-base leading-snug text-[#5e4c47]">{secondary}</span>}
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-[#642f39]" aria-hidden="true" />
           </Link>
         ))}
-      </div>
-    </div>
+      </nav>
+    </>
   )
 }

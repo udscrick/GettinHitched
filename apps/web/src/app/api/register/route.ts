@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server"
+import { isRegistrationOpen } from "@/lib/registration"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
 import { signUpSchema } from "@/lib/validations/auth"
 
 export async function POST(req: Request) {
+  if (!isRegistrationOpen()) return NextResponse.json({ error: "Registration is by invitation." }, { status: 403 })
   try {
     const body = await req.json()
     const parsed = signUpSchema.safeParse(body)

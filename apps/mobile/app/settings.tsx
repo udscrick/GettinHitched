@@ -4,12 +4,14 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { useState } from "react"
-import { Stack } from "expo-router"
+import { Stack, useRouter } from "expo-router"
 import { useApp } from "../contexts/AppContext"
 import { weddingApi } from "../lib/api"
+import { Action } from "../components/planning"
 
 export default function SettingsScreen() {
-  const { wedding, setWedding, signOut } = useApp()
+  const { wedding, setWedding, signOut, role } = useApp()
+  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     partnerOneName: wedding?.partnerOneName ?? "",
@@ -55,6 +57,7 @@ export default function SettingsScreen() {
     <SafeAreaView style={styles.container}>
       <Stack.Screen options={{ title: "Settings" }} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {(role === "OWNER" || role === "ADMIN") && <Action title="Manage access codes" onPress={() => router.push("/access-codes")} />}
         <Text style={styles.sectionLabel}>Wedding Details</Text>
         <View style={styles.card}>
           {fields.map(field => (

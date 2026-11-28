@@ -9,6 +9,7 @@ export default async function EventsPage() {
 
   const member = await db.weddingMember.findFirst({
     where: { userId: session.user.id },
+    orderBy: { joinedAt: "asc" },
     include: {
       wedding: {
         include: {

@@ -1,3 +1,4 @@
+import { hasRecordedPayment } from "@gettinhitched/types"
 import {
   View, Text, ScrollView, StyleSheet, ActivityIndicator,
 } from "react-native"
@@ -16,7 +17,9 @@ interface EventSummary {
 }
 
 export default function ReportsScreen() {
-  const { events } = useApp()
+  const { events, wedding } = useApp()
+  const currency = wedding?.currency ?? "INR"
+  const formatMoney = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(amount)
   const [summaries, setSummaries] = useState<EventSummary[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -34,16 +37,16 @@ export default function ReportsScreen() {
         const expenses = budgetRes.expenses
         const tasks = taskRes.tasks
 
-        const totalBudget = budgetRes.categories.reduce((s, c) => s + parseFloat(c.budgetAmount ?? "0"), 0)
-        const totalPaid = expenses.reduce((s, e) => s + parseFloat(e.paidAmount ?? "0"), 0)
-        const totalEstimated = expenses.reduce((s, e) => s + parseFloat(e.totalAmount ?? "0"), 0)
+        const totalBudget = Number.parseFloat(event.eventBudget ?? "") || 0
+        const totalPaid = expenses.reduce((s, e) => s + (hasRecordedPayment(e.paymentStatus) && e.currency === currency ? (Number.parseFloat(e.amount) || 0) : 0), 0)
+        const totalEstimated = expenses.reduce((s, e) => s + (e.currency === currency ? (Number.parseFloat(e.amount) || 0) : 0), 0)
 
         return {
           id: event.id,
           name: event.name,
           guests: {
             total: guests.length,
-            confirmed: guests.filter(g => g.rsvpStatus === "CONFIRMED").length,
+            confirmed: guests.filter(g => (g.rsvpStatus === "CONFIRMED" || g.rsvpStatus === "ATTENDING")).length,
             declined: guests.filter(g => g.rsvpStatus === "DECLINED").length,
             pending: guests.filter(g => g.rsvpStatus === "PENDING").length,
           },
@@ -55,7 +58,7 @@ export default function ReportsScreen() {
       .then(setSummaries)
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [events])
+  }, [events, currency])
 
   const overall = summaries.reduce(
     (acc, s) => ({
@@ -80,7 +83,7 @@ export default function ReportsScreen() {
           <Text style={styles.sectionLabel}>Overall Summary</Text>
           <View style={styles.overallGrid}>
             <StatCard label="Total Guests" value={overall.guests} sub={`${overall.confirmed} confirmed`} />
-            <StatCard label="Budget Paid" value={`₹${fmt(overall.paid)}`} sub={`of ₹${fmt(overall.budget)}`} />
+            <StatCard label="Expenses paid" value={formatMoney(overall.paid)} sub={overall.budget > 0 ? `Budget ${formatMoney(overall.budget)}` : undefined} />
             <StatCard label="Tasks Done" value={`${overall.done}/${overall.tasks}`} sub={overall.tasks > 0 ? `${Math.round(overall.done / overall.tasks * 100)}% complete` : "—"} />
             <StatCard label="Events" value={events.length} sub="total" />
           </View>
@@ -105,10 +108,10 @@ export default function ReportsScreen() {
                   <LegendItem color="#B8A898" label={`${s.guests.pending} pending`} />
                 </View>
                 <View style={styles.divider} />
-                <SectionRow label="Budget" value={`₹${fmt(s.budget.total)} total`} />
+                <SectionRow label="Expenses" value={s.budget.total > 0 ? `Budget ${formatMoney(s.budget.total)}` : formatMoney(s.budget.estimated)} />
                 <View style={styles.budgetRow}>
-                  <Text style={styles.budgetSub}>Paid: <Text style={styles.budgetPaid}>₹{fmt(s.budget.paid)}</Text></Text>
-                  <Text style={styles.budgetSub}>Estimated: ₹{fmt(s.budget.estimated)}</Text>
+                  <Text style={styles.budgetSub}>Paid: <Text style={styles.budgetPaid}>{formatMoney(s.budget.paid)}</Text></Text>
+                  <Text style={styles.budgetSub}>Estimated: {formatMoney(s.budget.estimated)}</Text>
                 </View>
                 {s.budget.total > 0 && (
                   <View style={styles.progressTrack}>
@@ -141,16 +144,12 @@ export default function ReportsScreen() {
   )
 }
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("en-IN").format(Math.round(n))
-}
-
-function StatCard({ label, value, sub }: { label: string; value: string | number; sub: string }) {
+function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <View style={styles.statCard}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statSub}>{sub}</Text>
+      {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
     </View>
   )
 }

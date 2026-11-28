@@ -11,6 +11,7 @@ import {
   Settings,
   Mail,
   BookHeart,
+  History,
 } from "lucide-react"
 
 export const NAV_SECTIONS = [
@@ -43,6 +44,7 @@ export const NAV_SECTIONS = [
       { label: "Notes", href: "/notes", icon: MessageSquare },
       { label: "Legal & Documents", href: "/legal", icon: FileText },
       { label: "Reports", href: "/reports", icon: BarChart3 },
+      { label: "Activity log", href: "/activity", icon: History },
       { label: "Settings", href: "/settings", icon: Settings },
     ],
   },

@@ -1,3 +1,4 @@
+import { Redirect, useLocalSearchParams } from "expo-router"
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, ActivityIndicator, Modal, TextInput,
@@ -34,14 +35,15 @@ function EventPicker({ events, activeId, onSelect }: {
 }
 
 export default function TasksScreen() {
-  const { events, activeEventId, setActiveEventId } = useApp()
+  const { events, activeEventId, setActiveEventId, user, isLoading, role } = useApp()
+  const { eventId: scopedId } = useLocalSearchParams<{ eventId?: string }>()
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [saving, setSaving] = useState(false)
   const [addForm, setAddForm] = useState({ title: "", priority: "MEDIUM", dueDate: "" })
 
-  const eventId = activeEventId
+  const eventId = scopedId ?? activeEventId
 
   const fetchTasks = useCallback(async () => {
     if (!eventId) return
@@ -114,6 +116,8 @@ export default function TasksScreen() {
   const total = tasks.length
   const pct = total > 0 ? Math.round((done / total) * 100) : 0
 
+  if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
+
   if (events.length === 0) {
     return (
       <SafeAreaView style={styles.container}>
@@ -133,12 +137,12 @@ export default function TasksScreen() {
           <Text style={styles.title}>Checklist</Text>
           <Text style={styles.subtitle}>Stay on track with planning</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)}>
+        {role !== "VIEWER" && <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)}>
           <Text style={styles.addBtnText}>+ Task</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
 
-      <EventPicker events={events} activeId={eventId} onSelect={setActiveEventId} />
+      {!scopedId && <EventPicker events={events} activeId={eventId} onSelect={setActiveEventId} />}
 
       <View style={styles.progressCard}>
         <View style={styles.progressRow}>
