@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client"
 import { cache } from "react"
-import { RSVP_OPTIONS, type EventOverview } from "@gettinhitched/types"
+import { RSVP_OPTIONS, type EventDetails, type EventOverview } from "@gettinhitched/types"
 import { db } from "@/lib/db"
 
 export const getEventMember = cache((eventId: string, userId: string) =>
@@ -38,8 +38,9 @@ export function guestInviteState(guest: {
 
 export async function getEventOverview(id: string, userId: string) {
   // Count in PostgreSQL so the event screen never transfers guest rows just to count them.
-  const [overview] = await db.$queryRaw<(EventOverview & { role: string })[]>`
-    SELECT event."name", member."role",
+  const [row] = await db.$queryRaw<(EventOverview & Omit<EventDetails, "date"> & { date: Date | null; role: string })[]>`
+    SELECT event."id", event."name", event."type", event."date", event."startTime", event."endTime",
+      event."location", event."description", member."role",
       totals."guestCount", totals."invitedCount", totals."repliedCount",
       (SELECT COUNT(*)::int FROM "Expense" WHERE "eventId" = event."id") AS "expenseCount",
       (SELECT COUNT(*)::int FROM "Vendor" WHERE "eventId" = event."id") AS "vendorCount",
@@ -65,5 +66,11 @@ export async function getEventOverview(id: string, userId: string) {
     ) totals
     WHERE event."id" = ${id}
   `
-  return overview ?? null
+  if (!row) return null
+  const { id: eventId, name, type, date, startTime, endTime, location, description, role, ...counts } = row
+  return {
+    role,
+    overview: { name, ...counts },
+    details: { id: eventId, name, type, date: date?.toISOString() ?? null, startTime, endTime, location, description },
+  }
 }

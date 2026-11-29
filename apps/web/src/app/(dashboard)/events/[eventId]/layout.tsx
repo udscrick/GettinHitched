@@ -15,9 +15,10 @@ export default async function EventLayout({
   if (!session?.user?.id) redirect("/sign-in")
   const event = await db.event.findUnique({
     where: { id: params.eventId, wedding: { members: { some: { userId: session.user.id } } } },
-    select: { name: true, date: true, startTime: true, location: true },
+    select: { name: true, date: true, startTime: true, endTime: true, location: true },
   })
   if (!event) notFound()
+  const schedule = [event.date ? format(event.date, "d MMM yyyy") : null, [event.startTime, event.endTime].filter(Boolean).join("–")].filter(Boolean).join(" · ")
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 sm:space-y-6">
@@ -28,12 +29,12 @@ export default async function EventLayout({
         <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">
           <Link href={`/events/${params.eventId}`}>{event.name}</Link>
         </h1>
-        {(event.date || event.location) && (
+        {(schedule || event.location) && (
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-base text-[#594340]">
-            {event.date && (
+            {schedule && (
               <span className="flex items-center gap-2">
                 <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
-                {format(event.date, "d MMM yyyy")}{event.startTime && ` · ${event.startTime}`}
+                {schedule}
               </span>
             )}
             {event.location && <span className="flex items-center gap-2 break-all"><MapPin className="size-4 shrink-0" aria-hidden="true" />{event.location}</span>}

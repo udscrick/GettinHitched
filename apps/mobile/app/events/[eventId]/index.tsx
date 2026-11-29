@@ -1,22 +1,31 @@
+import { useState } from "react"
 import { ScrollView, Text, View } from "react-native"
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router"
 import { CalendarDays, ClipboardList, Mail, MapPin, Receipt, Store, UserCheck, Users } from "lucide-react-native"
 import { useApp } from "../../../contexts/AppContext"
 import { eventsApi } from "../../../lib/api"
 import { Action, Loading, Tile, colors, ui, useFocusedData } from "../../../components/planning"
+import { EventFormSheet } from "../../../components/EventFormSheet"
 
 export default function EventScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>()
-  const { user, wedding, events, role, isLoading } = useApp()
+  const { user, wedding, events, role, isLoading, refreshEvents } = useApp()
   const router = useRouter()
   const current = events.find(event => event.id === eventId)
   const { data, error, loading, refreshing, reload } = useFocusedData(user && eventId ? eventId : null, eventsApi.overview)
+  const [editing, setEditing] = useState(false)
   const overview = data?.overview
-  const name = overview?.name ?? current?.name ?? "Event"
+  const details = data?.details ?? current
+  const name = details?.name ?? overview?.name ?? "Event"
+  const canEdit = role === "OWNER" || role === "ADMIN" || role === "EDITOR"
 
   if (isLoading) return <View style={[ui.screen, ui.content]}><Loading loading retry={reload} error="" /></View>
   if (!user) return <Redirect href="/(auth)/sign-in" />
   if (!wedding) return <Redirect href="/onboarding" />
+
+  const date = details?.date ? new Date(details.date).toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "UTC" }) : null
+  const time = [details?.startTime, details?.endTime].filter(Boolean).join("–")
+  const schedule = [date, time].filter(Boolean).join(" · ")
 
   function open(section: "expenses" | "guests" | "vendors" | "venues" | "tasks", options: { add?: string; filter?: string } = {}) {
     router.push({ pathname: `/events/[eventId]/${section}`, params: { eventId, ...options } })
@@ -38,10 +47,14 @@ export default function EventScreen() {
       <Stack.Screen options={{ title: "Event plan", headerBackTitle: "Events" }} />
       <View style={ui.hero}>
         <Text accessibilityRole="header" style={ui.title}>{name}</Text>
-        {current?.date ? <Text style={ui.text}>{new Date(current.date).toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "UTC" })}{current.startTime ? ` · ${current.startTime}` : ""}</Text> : null}
-        {current?.location ? <Text style={ui.text}>{current.location}</Text> : null}
+        {schedule ? <Text style={ui.text}>{schedule}</Text> : null}
+        {details?.location ? <Text style={ui.text}>{details.location}</Text> : null}
+        {details?.description ? <Text style={ui.text}>{details.description}</Text> : null}
+        {canEdit && details && <View style={[ui.row, { marginTop: 5 }]}>
+          <Action title="Edit event" variant="secondary" onPress={() => setEditing(true)} />
+        </View>}
       </View>
-      {role && role !== "VIEWER" && (
+      {canEdit && (
         <View style={[ui.row, { alignItems: "stretch" }]}>
           <View style={{ flex: 1 }}><Action title="Add expense" onPress={() => open("expenses", { add: "1" })} /></View>
           <View style={{ flex: 1 }}><Action title="Add guest" variant="secondary" onPress={() => open("guests", { add: "1" })} /></View>
@@ -51,6 +64,11 @@ export default function EventScreen() {
       {sections.map(({ title, description, icon: Icon, tint, action }) => (
         <Tile key={title} title={title} description={description} tint={tint} icon={<Icon color={colors.accent} size={24} />} onPress={action} />
       ))}
+      {editing && canEdit && details && <EventFormSheet key={details.id} event={details} onClose={() => setEditing(false)} onSaved={() => {
+        reload()
+        // The next focus retries the list if an automatic refresh fails.
+        void refreshEvents(true).catch(() => {})
+      }} />}
     </ScrollView>
   )
 }

@@ -6,12 +6,14 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getEventOverview } from "@/lib/event-overview"
+import { EditEventButton } from "../EditEventButton"
 
 export default async function EventOverviewPage({ params }: { params: { eventId: string } }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
-  const overview = await getEventOverview(params.eventId, session.user.id)
-  if (!overview) notFound()
+  const event = await getEventOverview(params.eventId, session.user.id)
+  if (!event) notFound()
+  const { details, overview, role } = event
 
   const base = `/events/${params.eventId}`
   const sections = [
@@ -27,7 +29,13 @@ export default async function EventOverviewPage({ params }: { params: { eventId:
 
   return (
     <>
-      {overview.role !== "VIEWER" && (
+      {(details.description || role !== "VIEWER") && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {role !== "VIEWER" && <EditEventButton event={details} />}
+          {details.description && <p className="min-w-0 grow whitespace-pre-wrap break-words text-base text-[#594340]">{details.description}</p>}
+        </div>
+      )}
+      {role !== "VIEWER" && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <Button asChild size="touch" variant="action" className="whitespace-normal px-2">
             <Link href={`${base}/budget?add=1`}><Plus /> Add expense</Link>

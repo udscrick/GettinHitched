@@ -154,9 +154,17 @@ assert.equal(overview.repliedCount, 1)
 const { guests } = await request(guestPath, { token: editor })
 assert.equal(guests.find(item => item.id === batchGuest.id)?.inviteSource, "batch")
 
+const eventChanges = { name: "Evening ceremony", date: "2027-02-20", location: "Main hall", startTime: "18:00", endTime: "20:30", description: "Arrive early", type: "WEDDING_CEREMONY" }
+await request("/api/events", { method: "PATCH", token: rotatedLogin.token, data: { id: event.id, ...eventChanges } })
+const changedEvent = await request(overviewPath, { token: rotatedLogin.token })
+assert.equal(changedEvent.overview.name, eventChanges.name)
+assert.equal(changedEvent.overview.guestCount, overview.guestCount)
+assert.deepEqual(changedEvent.details, { id: event.id, ...eventChanges, date: `${eventChanges.date}T00:00:00.000Z` })
+
 await request(`${guestPath}?id=${guest.id}`, { method: "DELETE", token: editor })
 const { activity } = await request("/api/activity", { token: owner })
 assert(activity.every(item => ["Asha Rao", "Meena Rao"].includes(item.actorName)))
+assert(activity.some(item => item.action === "Updated" && item.resource === "Event" && item.target === eventChanges.name && item.actorName === "Meena Rao"))
 for (const [action, resource, target] of [
   ["Added", "Expense", "Venue deposit"],
   ["Updated", "Expense", "Venue deposit"],
@@ -173,4 +181,4 @@ await request(`/api/settings/access-codes?id=${code.id}`, { method: "DELETE", to
 await request("/api/mobile/auth/me", { token: editor, status: 401 })
 await request("/api/mobile/auth/login", { method: "POST", data: { name: code.name, code: code.code }, status: 401 })
 assert.deepEqual((await request("/api/settings/access-codes", { token: owner })).codes, [])
-console.log("Passed phone enrollment, returning family sign-in, personal access-code, expense, guest, invitation, RSVP, activity, and revocation checks.")
+console.log("Passed phone enrollment, returning family sign-in, personal access-code, event editing, expense, guest, invitation, RSVP, activity, and revocation checks.")

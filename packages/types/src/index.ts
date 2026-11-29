@@ -140,6 +140,45 @@ export type EventOverview = {
   venueCount: number
 }
 
+export const EVENT_TYPES = [
+  { value: "ROKA", label: "Roka" },
+  { value: "ENGAGEMENT", label: "Engagement" },
+  { value: "MEHENDI", label: "Mehendi" },
+  { value: "HALDI", label: "Haldi" },
+  { value: "SANGEET", label: "Sangeet" },
+  { value: "TILAK", label: "Tilak / Sagan" },
+  { value: "BARAAT", label: "Baraat" },
+  { value: "WEDDING_CEREMONY", label: "Wedding Ceremony" },
+  { value: "RECEPTION", label: "Reception" },
+  { value: "GRIHA_PRAVESH", label: "Griha Pravesh" },
+  { value: "CUSTOM", label: "Custom / Other" },
+] as const
+
+export type EventDetails = {
+  id: string
+  name: string
+  type: string
+  date: string | null
+  startTime: string | null
+  endTime: string | null
+  location: string | null
+  description: string | null
+}
+
+export type EventOverviewResponse = { overview: EventOverview; details: EventDetails }
+
+export function eventFormValues(event?: EventDetails | null) {
+  return {
+    name: event?.name ?? "",
+    type: event?.type ?? "CUSTOM",
+    date: event?.date?.slice(0, 10) ?? "",
+    startTime: event?.startTime ?? "",
+    endTime: event?.endTime ?? "",
+    location: event?.location ?? "",
+    description: event?.description ?? "",
+  }
+}
+
 export type AccessCodeSummary = { id: string; name: string }
 export type AccessCodesList = { codes: AccessCodeSummary[]; familyCode: AccessCodeSummary | null }
 export type NewAccessCode = AccessCodeSummary & { code: string }

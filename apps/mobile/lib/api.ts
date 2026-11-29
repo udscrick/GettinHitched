@@ -1,4 +1,4 @@
-import type { AccessCodesList, EventOverview, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
+import type { AccessCodesList, EventDetails, EventOverviewResponse, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
 
@@ -90,11 +90,11 @@ export const weddingApi = {
 }
 
 // ── Events ────────────────────────────────────────────────────────────────
-type EventInput = Partial<Pick<WeddingEvent, "name" | "type" | "date" | "startTime" | "endTime" | "location" | "description">>
+type EventInput = Partial<Omit<EventDetails, "id">>
 
 export const eventsApi = {
   list: () => request<{ events: WeddingEvent[] }>("/api/events"),
-  overview: (eventId: string) => request<{ overview: EventOverview }>(`/api/events/${eventId}/overview`),
+  overview: (eventId: string) => request<EventOverviewResponse>(`/api/events/${eventId}/overview`),
   create: (data: EventInput) =>
     request<{ event: WeddingEvent }>("/api/events", { method: "POST", body: JSON.stringify(data) }),
   update: (id: string, data: EventInput) =>
@@ -297,16 +297,8 @@ export interface Wedding {
   websiteMessage: string | null
 }
 
-export interface WeddingEvent {
-  id: string
+export interface WeddingEvent extends EventDetails {
   weddingId: string
-  name: string
-  type: string
-  date: string | null
-  startTime: string | null
-  endTime: string | null
-  location: string | null
-  description: string | null
   sortOrder: number
   eventBudget?: string | null
   _count?: { guests: number; tasks: number; vendors: number; expenses: number }

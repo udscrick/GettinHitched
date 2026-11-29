@@ -79,7 +79,7 @@ export async function updateEvent(eventId: string, data: {
   if (data.date && !Number.isFinite(Date.parse(data.date))) return { error: "Enter a valid event date." }
 
   const updated = await db.event.update({
-    where: { id: eventId },
+    where: { id: eventId, weddingId: event.weddingId },
     data: {
       ...data,
       name: data.name?.trim(),
@@ -89,7 +89,7 @@ export async function updateEvent(eventId: string, data: {
 
   revalidatePath("/events")
   revalidatePath("/activity")
-  revalidatePath(`/events/${eventId}`)
+  revalidatePath(`/events/${eventId}`, "layout")
   return { success: true, event: updated }
 }
 
