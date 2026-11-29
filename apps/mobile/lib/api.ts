@@ -1,4 +1,4 @@
-import type { AccessCodesList, EventDetails, EventOverviewResponse, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
+import type { AccessCodesList, EventDetails, EventOverviewResponse, ExpenseFamilyFields, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
 
@@ -330,7 +330,7 @@ export interface ExpenseCategory {
   icon: string | null
 }
 
-export interface Expense {
+export interface Expense extends ExpenseFamilyFields {
   id: string
   eventId: string
   categoryId: string | null

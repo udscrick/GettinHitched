@@ -1,4 +1,4 @@
-import type { WeddingExpenses } from "@gettinhitched/types"
+import { expenseFamilyLabels, type WeddingExpenses } from "@gettinhitched/types"
 import { db } from "@/lib/db"
 import { getWeddingWorkspace } from "@/lib/wedding-workspace"
 
@@ -16,7 +16,8 @@ export async function getWeddingExpenses(userId: string): Promise<WeddingExpense
       where: { event: { weddingId: member.weddingId } },
       orderBy: [{ expenseDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
       select: {
-        id: true, title: true, amount: true, currency: true, paidBy: true, paymentStatus: true, eventId: true,
+        id: true, title: true, amount: true, currency: true, paidBy: true, payingFamily: true, splitBetweenFamilies: true,
+        paymentStatus: true, eventId: true,
         expenseDate: true, createdAt: true, event: { select: { name: true } }, category: { select: { name: true } },
       },
     }),
@@ -25,6 +26,7 @@ export async function getWeddingExpenses(userId: string): Promise<WeddingExpense
   return {
     currency: member.wedding.currency,
     role: member.role,
+    families: expenseFamilyLabels(member.wedding.partnerOneName, member.wedding.partnerTwoName),
     events,
     expenses: expenses.map(({ event, category, expenseDate, createdAt, ...expense }) => ({
       ...expense,

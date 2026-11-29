@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { normalizeExpenseAmount } from "@gettinhitched/types"
+import { EXPENSE_FAMILIES, normalizeExpenseAmount } from "@gettinhitched/types"
 
 export const expenseSchema = z.object({
   title: z.string().trim().min(1, "Enter an expense name."),
@@ -17,6 +17,8 @@ export const expenseSchema = z.object({
   expenseDate: z.string().refine(value => !value || /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value) && Number.isFinite(Date.parse(value)), "Enter a valid date.").nullable().optional(),
   paymentStatus: z.enum(["PENDING", "ADVANCE_GIVEN", "PAID"]).default("PENDING"),
   paidBy: z.string().optional(),
+  payingFamily: z.enum(EXPENSE_FAMILIES).nullable().optional(),
+  splitBetweenFamilies: z.boolean().optional(),
   notes: z.string().optional(),
 })
 

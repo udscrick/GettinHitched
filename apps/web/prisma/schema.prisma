@@ -355,6 +355,11 @@ model ExpenseCategory {
   @@index([weddingId])
 }
 
+enum ExpenseFamily {
+  PARTNER_ONE
+  PARTNER_TWO
+}
+
 model Expense {
   id            String    @id @default(cuid())
   eventId       String
@@ -365,6 +370,8 @@ model Expense {
   amount        String    @default("0")   // total amount of this expense
   currency      String    @default("INR") // INR | AED | USD
   paidBy        String?                  // free-text payer name
+  payingFamily  ExpenseFamily?
+  splitBetweenFamilies Boolean @default(false)
   expenseDate   DateTime?
   paymentStatus String    @default("PENDING") // PAID | ADVANCE_GIVEN | PENDING
   vendorName    String?   // free-text vendor (alternative to linked vendor)

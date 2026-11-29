@@ -6,7 +6,7 @@ GettinHitched is a wedding planner with a Next.js web app, an Expo app for iOS a
 
 1. Use Node 20.19.4 or later and pnpm 9. Run `pnpm install` from the repository root.
 2. Copy `apps/web/.env.example` to `apps/web/.env`. Set `DATABASE_URL` to a local PostgreSQL database, set `AUTH_SECRET` to a random value, and set `AUTH_URL` and `NEXT_PUBLIC_APP_URL` to the local web address.
-3. For a new local database, run `pnpm db:push` and `pnpm db:generate`. For an existing database on the previous project schema, apply the [access-code SQL](apps/web/prisma/sql/access-codes.sql) once from `apps/web` with `pnpm exec prisma db execute --schema prisma/schema.prisma --file prisma/sql/access-codes.sql`. Then apply [family-access SQL](apps/web/prisma/sql/family-access.sql) the same way and regenerate Prisma Client.
+3. For a new local database, run `pnpm db:push` and `pnpm db:generate`. For an existing database, apply any pending SQL from `apps/web` in this order with `pnpm exec prisma db execute --schema prisma/schema.prisma --file prisma/sql/<filename>`. Apply [access codes](apps/web/prisma/sql/access-codes.sql), [family access](apps/web/prisma/sql/family-access.sql), and [expense families](apps/web/prisma/sql/expense-families.sql) once each, then regenerate Prisma Client. Apply the expense-family migration to the deployment database before publishing a build that uses it.
 4. Run `pnpm --filter @gettinhitched/web dev`. For Expo, set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env` to the address at which the phone or emulator can reach that server. Run `pnpm --filter @gettinhitched/mobile start`.
 
 ## Event and collaborator flows
@@ -20,6 +20,7 @@ GettinHitched is a wedding planner with a Next.js web app, an Expo app for iOS a
 - **Edit event** is available on the event plan and on its card in the Events list. Both platforms prefill the name, date and location. Open **More details** to change the event type, times or description.
 - **Bulk add guests** on the guest list accepts one name per line, with blank lines ignored. The web sheet also has spreadsheet and CSV options. Each added guest has an activity entry when saved by an access-code collaborator.
 - **Expenses** opens the wedding-wide expense list. It shows the amount paid by each named payer across events, plus payments with no payer recorded. Currency totals are separate, and pending items appear in the list without contributing to the amounts paid.
+- **Filter by event** on All expenses accepts multiple events and updates the list, totals, and family summary. **Edit** on an expense opens its form. Under **Family payment and split**, choose the family that paid and whether the cost is split equally. Unsplit expenses belong to the paying family when one is selected. Older expenses stay unassigned until edited. The cost share includes pending amounts and stays separate from recorded payments. If a 50/50 split leaves an extra cent or paisa, it goes to the paying family, or to Partner 1 when the payer is unknown.
 - **More → Activity log** on phone-sized web screens and Expo shows the latest 100 changes made through named access-code sessions. Each entry records the name at the time of the edit, action, record, submitted field names, and time. Legacy phone RSVP records marked `CONFIRMED` are displayed as attending.
 
 ## Shared code and verification

@@ -122,15 +122,24 @@ await request(budgetPath, { method: "POST", token: editor, data: { title: "Empty
 const { expense } = await request(budgetPath, { method: "POST", token: editor, data: { title: "Venue deposit", amount: "1,234.50" } })
 assert.equal(expense.amount, "1234.50")
 assert.equal(expense.currency, "INR")
-const { expense: edited } = await request(budgetPath, { method: "PUT", token: editor, data: { id: expense.id, paymentStatus: "PAID" } })
+assert.equal(expense.payingFamily, null)
+assert.equal(expense.splitBetweenFamilies, false)
+await request(budgetPath, { method: "PUT", token: editor, data: { id: expense.id, payingFamily: "ANOTHER_FAMILY" }, status: 400 })
+const { expense: edited } = await request(budgetPath, {
+  method: "PUT", token: editor, data: { id: expense.id, paymentStatus: "PAID", payingFamily: "PARTNER_ONE", splitBetweenFamilies: true },
+})
 assert.equal(edited.paymentStatus, "PAID")
+assert.equal(edited.payingFamily, "PARTNER_ONE")
+assert.equal(edited.splitBetweenFamilies, true)
 
 await request(`/api/events/${other.id}/budget`, {
-  method: "POST", token: editor, data: { title: "Reception music", amount: "25", currency: "USD", paymentStatus: "ADVANCE_GIVEN", paidBy: "Asha Rao" },
+  method: "POST", token: editor, data: { title: "Reception music", amount: "25", currency: "USD", paymentStatus: "ADVANCE_GIVEN", paidBy: "Asha Rao", payingFamily: "PARTNER_TWO", splitBetweenFamilies: false },
 })
 const master = await request("/api/expenses", { token: editor })
 assert.deepEqual(master.expenses.map(item => item.eventName).sort(), ["Reception", "Wedding Ceremony"])
-assert(master.expenses.some(item => item.currency === "USD" && item.paidBy === "Asha Rao" && item.paymentStatus === "ADVANCE_GIVEN"))
+assert(master.expenses.some(item => item.currency === "USD" && item.paidBy === "Asha Rao" && item.paymentStatus === "ADVANCE_GIVEN" && item.payingFamily === "PARTNER_TWO" && !item.splitBetweenFamilies))
+assert(master.expenses.some(item => item.id === expense.id && item.payingFamily === "PARTNER_ONE" && item.splitBetweenFamilies))
+assert.match(master.families.PARTNER_TWO, /Wedding.*family/)
 
 const { guest } = await request(guestPath, { method: "POST", token: editor, data: { firstName: "Bela" } })
 assert.equal(guest.inviteSent, false)
@@ -165,6 +174,7 @@ await request(`${guestPath}?id=${guest.id}`, { method: "DELETE", token: editor }
 const { activity } = await request("/api/activity", { token: owner })
 assert(activity.every(item => ["Asha Rao", "Meena Rao"].includes(item.actorName)))
 assert(activity.some(item => item.action === "Updated" && item.resource === "Event" && item.target === eventChanges.name && item.actorName === "Meena Rao"))
+assert(activity.some(item => item.action === "Updated" && item.resource === "Expense" && item.target === expense.title && item.fields.includes("payingFamily") && item.fields.includes("splitBetweenFamilies")))
 for (const [action, resource, target] of [
   ["Added", "Expense", "Venue deposit"],
   ["Updated", "Expense", "Venue deposit"],

@@ -3,10 +3,11 @@ import { db } from "@/lib/db"
 import { redirect, notFound } from "next/navigation"
 import { BudgetClient } from "@/app/(dashboard)/budget/BudgetClient"
 import { getEventMember } from "@/lib/event-overview"
+import { expenseFamilyLabels } from "@gettinhitched/types"
 
 export default async function EventBudgetPage({ params, searchParams }: {
   params: { eventId: string }
-  searchParams: { add?: string }
+  searchParams: { add?: string; edit?: string }
 }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
@@ -30,7 +31,7 @@ export default async function EventBudgetPage({ params, searchParams }: {
 
   return (
     <BudgetClient
-      key={`${params.eventId}:${searchParams.add ?? ""}`}
+      key={`${params.eventId}:${searchParams.add ?? ""}:${searchParams.edit ?? ""}`}
       eventId={params.eventId}
       currency={member.wedding.currency}
       budget={event.eventBudget}
@@ -38,6 +39,8 @@ export default async function EventBudgetPage({ params, searchParams }: {
       expenses={event.expenses}
       role={member.role}
       startAdding={searchParams.add === "1"}
+      editExpenseId={searchParams.edit}
+      families={expenseFamilyLabels(member.wedding.partnerOneName, member.wedding.partnerTwoName)}
     />
   )
 }

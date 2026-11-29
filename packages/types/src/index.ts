@@ -218,7 +218,25 @@ export function parseBulkGuestNames(text: string) {
   })
 }
 
-export type WeddingExpense = {
+export const EXPENSE_FAMILIES = ["PARTNER_ONE", "PARTNER_TWO"] as const
+export type ExpenseFamily = (typeof EXPENSE_FAMILIES)[number]
+export type ExpenseFamilyFields = { payingFamily: ExpenseFamily | null; splitBetweenFamilies: boolean }
+export type ExpenseFamilyLabels = Record<ExpenseFamily, string>
+
+export function expenseFamilyLabels(partnerOne?: string, partnerTwo?: string): ExpenseFamilyLabels {
+  return {
+    PARTNER_ONE: partnerOne ? `${partnerOne}’s family` : "Partner 1’s family",
+    PARTNER_TWO: partnerTwo ? `${partnerTwo}’s family` : "Partner 2’s family",
+  }
+}
+
+export function expenseFamilySummary(expense: ExpenseFamilyFields, families: ExpenseFamilyLabels) {
+  const payer = expense.payingFamily ? families[expense.payingFamily] : null
+  if (expense.splitBetweenFamilies) return [payer, "Split 50/50"].filter(Boolean).join(" · ")
+  return payer ? `${payer} · Not split` : null
+}
+
+export type WeddingExpense = ExpenseFamilyFields & {
   id: string
   eventId: string
   eventName: string
@@ -234,6 +252,7 @@ export type WeddingExpense = {
 export type WeddingExpenses = {
   currency: string
   role: string
+  families: ExpenseFamilyLabels
   events: { id: string; name: string }[]
   expenses: WeddingExpense[]
 }
@@ -270,6 +289,47 @@ export function searchWeddingExpenses(expenses: WeddingExpense[], search: string
   return expenses.filter(expense =>
     [expense.title, expense.eventName, expensePayerName(expense.paidBy), expense.category].some(value => value?.toLowerCase().includes(term))
   )
+}
+
+export function filterExpensesByEvents(expenses: WeddingExpense[], eventIds: string[]) {
+  if (!eventIds.length) return expenses
+  const selected = new Set(eventIds)
+  return expenses.filter(expense => selected.has(expense.eventId))
+}
+
+export function expenseEventFilterLabel(count: number) {
+  return count === 0 ? "All events" : `${count} event${count === 1 ? "" : "s"} selected`
+}
+
+export function expenseTotalsByFamily(expenses: WeddingExpense[]) {
+  const paid = { PARTNER_ONE: new Map<string, number>(), PARTNER_TWO: new Map<string, number>() }
+  const shares = { PARTNER_ONE: new Map<string, number>(), PARTNER_TWO: new Map<string, number>() }
+  const unassigned = new Map<string, number>()
+  const add = (totals: Map<string, number>, currency: string, cents: number) => {
+    totals.set(currency, (totals.get(currency) ?? 0) + cents)
+  }
+
+  for (const expense of expenses) {
+    const { currency, payingFamily, splitBetweenFamilies, paymentStatus } = expense
+    const cents = Math.round((Number.parseFloat(expense.amount) || 0) * 100)
+    if (payingFamily && hasRecordedPayment(paymentStatus)) add(paid[payingFamily], currency, cents)
+
+    if (splitBetweenFamilies) {
+      // When an amount cannot be divided evenly, the paying family keeps the extra cent.
+      const half = Math.floor(cents / 2)
+      const one = payingFamily === "PARTNER_TWO" ? half : cents - half
+      add(shares.PARTNER_ONE, currency, one)
+      add(shares.PARTNER_TWO, currency, cents - one)
+    } else {
+      add(payingFamily ? shares[payingFamily] : unassigned, currency, cents)
+    }
+  }
+
+  const amounts = (totals: Map<string, number>) => Array.from(totals, ([currency, cents]) => ({ currency, amount: cents / 100 }))
+  return {
+    families: EXPENSE_FAMILIES.map(family => ({ family, paid: amounts(paid[family]), share: amounts(shares[family]) })),
+    unassigned: amounts(unassigned),
+  }
 }
 
 export const EXPENSE_PAYMENT_LABELS: Record<string, string> = {

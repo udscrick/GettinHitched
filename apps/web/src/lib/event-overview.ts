@@ -6,7 +6,7 @@ import { db } from "@/lib/db"
 export const getEventMember = cache((eventId: string, userId: string) =>
   db.weddingMember.findFirst({
     where: { userId, wedding: { events: { some: { id: eventId } } } },
-    select: { role: true, weddingId: true, wedding: { select: { currency: true } } },
+    select: { role: true, weddingId: true, wedding: { select: { currency: true, partnerOneName: true, partnerTwoName: true } } },
   })
 )
 

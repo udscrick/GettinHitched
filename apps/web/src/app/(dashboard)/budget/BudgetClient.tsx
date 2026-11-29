@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Receipt, Pencil, Trash2, SlidersHorizontal } from "lucide-react"
 import { toast } from "sonner"
-import { EXPENSE_PAYMENT_LABELS, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
+import { EXPENSE_FAMILIES, EXPENSE_PAYMENT_LABELS, expenseFamilySummary, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount, type ExpenseFamily, type ExpenseFamilyFields, type ExpenseFamilyLabels } from "@gettinhitched/types"
 import { createExpense, updateExpense, deleteExpense, createCategory } from "@/actions/budget"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,7 +17,7 @@ import { formatCurrency, formatDateShort, parseAmount } from "@/lib/utils"
 const statuses = EXPENSE_PAYMENT_LABELS
 
 type Category = { id: string; name: string; color: string }
-type Expense = {
+type Expense = ExpenseFamilyFields & {
   id: string
   title: string
   amount: string
@@ -35,9 +35,25 @@ type Expense = {
 
 const fieldClass = "mt-1 h-12 text-base"
 const selectClass = "mt-1 min-h-12 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline focus-visible:outline-[#642f39]"
-const initialExpense = { title: "", amount: "", categoryId: "", vendorName: "", paidBy: "", notes: "", expenseDate: "", paymentStatus: "PENDING" }
+const defaultFamily: ExpenseFamilyFields = { payingFamily: null, splitBetweenFamilies: false }
+const initialExpense = { title: "", amount: "", categoryId: "", vendorName: "", paidBy: "", notes: "", expenseDate: "", paymentStatus: "PENDING", ...defaultFamily }
 
-export function BudgetClient({ eventId, currency, budget, categories, expenses, role, startAdding }: {
+function expenseForm(expense: Expense | null) {
+  return expense ? {
+    title: expense.title,
+    amount: expense.amount,
+    categoryId: expense.categoryId ?? "",
+    vendorName: expense.vendorName ?? "",
+    paidBy: expense.paidBy ?? "",
+    payingFamily: expense.payingFamily,
+    splitBetweenFamilies: expense.splitBetweenFamilies,
+    notes: expense.notes ?? "",
+    expenseDate: expense.expenseDate ? new Date(expense.expenseDate).toISOString().slice(0, 10) : "",
+    paymentStatus: expense.paymentStatus,
+  } : initialExpense
+}
+
+export function BudgetClient({ eventId, currency, budget, categories, expenses, role, startAdding, editExpenseId, families }: {
   eventId: string
   currency: string
   budget: string | null
@@ -45,13 +61,15 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
   expenses: Expense[]
   role: string
   startAdding: boolean
+  editExpenseId?: string
+  families: ExpenseFamilyLabels
 }) {
   const router = useRouter()
   const canEdit = role !== "VIEWER"
-  const [formOpen, setFormOpen] = useState(startAdding && canEdit)
-  const [editing, setEditing] = useState<Expense | null>(null)
+  const [editing, setEditing] = useState<Expense | null>(() => canEdit ? expenses.find(expense => expense.id === editExpenseId) ?? null : null)
+  const [formOpen, setFormOpen] = useState(canEdit && (startAdding || editing !== null))
   const [removing, setRemoving] = useState<Expense | null>(null)
-  const [form, setForm] = useState(initialExpense)
+  const [form, setForm] = useState(() => expenseForm(editing))
   const [formError, setFormError] = useState("")
   const [busy, setBusy] = useState(false)
   const [categoryOpen, setCategoryOpen] = useState(false)
@@ -67,26 +85,17 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
 
   function closeForm() {
     setFormOpen(false)
-    if (startAdding) router.replace(`/events/${eventId}/budget`, { scroll: false })
+    if (startAdding || editExpenseId) router.replace(`/events/${eventId}/budget`, { scroll: false })
   }
 
   function openForm(expense: Expense | null) {
     setEditing(expense)
-    setForm(expense ? {
-      title: expense.title,
-      amount: expense.amount,
-      categoryId: expense.categoryId ?? "",
-      vendorName: expense.vendorName ?? "",
-      paidBy: expense.paidBy ?? "",
-      notes: expense.notes ?? "",
-      expenseDate: expense.expenseDate ? new Date(expense.expenseDate).toISOString().slice(0, 10) : "",
-      paymentStatus: expense.paymentStatus,
-    } : initialExpense)
+    setForm(expenseForm(expense))
     setFormError("")
     setFormOpen(true)
   }
 
-  function change(field: keyof typeof initialExpense, value: string) {
+  function change<Field extends keyof typeof initialExpense>(field: Field, value: (typeof initialExpense)[Field]) {
     setForm(current => ({ ...current, [field]: value }))
   }
 
@@ -196,7 +205,7 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {filtered.map(expense => {
-            const details = [expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expense.expenseDate && formatDateShort(expense.expenseDate)].filter(Boolean)
+            const details = [expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expenseFamilySummary(expense, families), expense.expenseDate && formatDateShort(expense.expenseDate)].filter(Boolean)
             return (
               <li key={expense.id} className="min-w-0 rounded-2xl border bg-card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -232,6 +241,23 @@ export function BudgetClient({ eventId, currency, budget, categories, expenses, 
               <Label htmlFor="expense-amount" className="text-base">Amount ({editing?.currency ?? currency})</Label>
               <Input id="expense-amount" className={fieldClass} required inputMode="decimal" placeholder="0.00" value={form.amount} onChange={event => change("amount", event.target.value)} />
             </div>
+            <details open={editing ? true : undefined} className="rounded-xl border px-3">
+              <summary className="min-h-12 cursor-pointer py-3 font-semibold">Family payment and split</summary>
+              <div className="space-y-3 pb-3">
+                <label className="block font-medium">Which family paid?
+                  <select className={selectClass} value={form.payingFamily ?? ""} onChange={event => change("payingFamily", (event.target.value || null) as ExpenseFamily | null)}>
+                    <option value="">Family not recorded</option>
+                    {EXPENSE_FAMILIES.map(family => <option key={family} value={family}>{families[family]}</option>)}
+                  </select>
+                </label>
+                <label className="block font-medium">How should this cost be shared?
+                  <select className={selectClass} value={form.splitBetweenFamilies ? "split" : "single"} onChange={event => change("splitBetweenFamilies", event.target.value === "split")}>
+                    <option value="single">Do not split</option>
+                    <option value="split">Split 50/50</option>
+                  </select>
+                </label>
+              </div>
+            </details>
             <details open={editing ? true : undefined} className="rounded-xl border px-3">
               <summary className="min-h-12 cursor-pointer py-3 font-semibold">More details</summary>
               <div className="grid gap-3 pb-3 sm:grid-cols-2">

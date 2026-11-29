@@ -1,61 +1,75 @@
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, ScrollView, Text, View } from "react-native"
 import { Redirect, Stack, useLocalSearchParams } from "expo-router"
-import { EXPENSE_PAYMENT_LABELS, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount } from "@gettinhitched/types"
+import { EXPENSE_FAMILIES, EXPENSE_PAYMENT_LABELS, expenseFamilyLabels, expenseFamilySummary, expenseTotalsByCurrency, hasRecordedPayment, normalizeExpenseAmount, type ExpenseFamilyFields } from "@gettinhitched/types"
 import { useApp } from "../../contexts/AppContext"
 import { budgetApi, type Expense } from "../../lib/api"
 import { Action, Field, FormSheet, Loading, colors, ui, useFocusedData } from "../../components/planning"
 import { AllExpensesScreen } from "../../components/AllExpensesScreen"
 
 const statuses = EXPENSE_PAYMENT_LABELS
-const initial = { title: "", amount: "", categoryId: "", paidBy: "", vendorName: "", expenseDate: "", notes: "", paymentStatus: "PENDING" }
+const defaultFamily: ExpenseFamilyFields = { payingFamily: null, splitBetweenFamilies: false }
+const initial = { title: "", amount: "", categoryId: "", paidBy: "", vendorName: "", expenseDate: "", notes: "", paymentStatus: "PENDING", ...defaultFamily }
 
 function money(amount: string | number, currency: string) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number.parseFloat(String(amount)) || 0)
 }
 
 export default function ExpensesScreen() {
-  const { eventId, add } = useLocalSearchParams<{ eventId?: string; add?: string }>()
-  return eventId ? <EventExpensesScreen key={eventId} eventId={eventId} startAdding={add === "1"} /> : <AllExpensesScreen />
+  const { eventId, add, edit } = useLocalSearchParams<{ eventId?: string; add?: string; edit?: string }>()
+  return eventId ? <EventExpensesScreen key={`${eventId}:${add ?? ""}:${edit ?? ""}`} eventId={eventId} startAdding={add === "1"} editExpenseId={edit} /> : <AllExpensesScreen />
 }
 
-function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startAdding: boolean }) {
+function EventExpensesScreen({ eventId, startAdding, editExpenseId }: { eventId: string; startAdding: boolean; editExpenseId?: string }) {
   const { user, isLoading, wedding, events, role } = useApp()
   const event = events.find(item => item.id === eventId)
   const { data, error, loading, refreshing, reload } = useFocusedData(user ? eventId : null, budgetApi.get)
   const [edit, setEdit] = useState<Expense | null>(null)
   const [open, setOpen] = useState(startAdding)
   const [details, setDetails] = useState(false)
+  const [familyOpen, setFamilyOpen] = useState(false)
   const [form, setForm] = useState(initial)
   const [formError, setFormError] = useState("")
   const [busy, setBusy] = useState(false)
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [categoryName, setCategoryName] = useState("")
   const [message, setMessage] = useState("")
+  const openedLinkedExpense = useRef(false)
   const canEdit = Boolean(role && role !== "VIEWER")
   const expenses = data?.expenses ?? []
   const categories = data?.categories ?? []
   const currency = wedding?.currency ?? "INR"
+  const families = expenseFamilyLabels(wedding?.partnerOneName, wedding?.partnerTwoName)
   const totals = expenseTotalsByCurrency(expenses)
   const paid = expenseTotalsByCurrency(expenses.filter(expense => hasRecordedPayment(expense.paymentStatus)))
   const budget = Number.parseFloat(event?.eventBudget ?? "") || 0
   const used = totals.find(total => total.currency === currency)?.amount ?? 0
 
-  if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
-
-  function selectExpense(expense: Expense | null) {
+  const selectExpense = useCallback((expense: Expense | null) => {
     setEdit(expense)
     setForm(expense ? {
       title: expense.title, amount: expense.amount, categoryId: expense.categoryId ?? "",
       paidBy: expense.paidBy ?? "", vendorName: expense.vendorName ?? "",
+      payingFamily: expense.payingFamily ?? null, splitBetweenFamilies: expense.splitBetweenFamilies ?? false,
       expenseDate: expense.expenseDate?.slice(0, 10) ?? "", notes: expense.notes ?? "", paymentStatus: expense.paymentStatus,
     } : initial)
     setDetails(Boolean(expense))
+    setFamilyOpen(Boolean(expense))
     setFormError("")
     setOpen(true)
-  }
+  }, [])
 
-  function change(field: keyof typeof initial, value: string) {
+  useEffect(() => {
+    if (!canEdit || !editExpenseId || openedLinkedExpense.current) return
+    const expense = data?.expenses.find(item => item.id === editExpenseId)
+    if (!expense) return
+    openedLinkedExpense.current = true
+    selectExpense(expense)
+  }, [canEdit, data, editExpenseId, selectExpense])
+
+  if (!isLoading && !user) return <Redirect href="/(auth)/sign-in" />
+
+  function change<Field extends keyof typeof initial>(field: Field, value: (typeof initial)[Field]) {
     setForm(current => ({ ...current, [field]: value }))
   }
 
@@ -130,6 +144,7 @@ function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startA
             <Text style={ui.label}>{money(expense.amount, expense.currency)}</Text>
           </View>
           <Text style={ui.text}>{statuses[expense.paymentStatus as keyof typeof statuses] ?? expense.paymentStatus}</Text>
+          {expenseFamilySummary(expense, families) && <Text style={ui.text}>{expenseFamilySummary(expense, families)}</Text>}
           {[expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expense.expenseDate?.slice(0, 10)].filter(Boolean).length > 0 && (
             <Text style={ui.text}>{[expense.category?.name, expense.vendorName || expense.vendor?.name, expense.paidBy, expense.expenseDate?.slice(0, 10)].filter(Boolean).join(" · ")}</Text>
           )}
@@ -140,6 +155,21 @@ function EventExpensesScreen({ eventId, startAdding }: { eventId: string; startA
       <FormSheet open={open && canEdit} title={edit ? "Edit expense" : "Add expense"} busy={busy} onCancel={() => setOpen(false)}>
         <Field label="Expense name" autoFocus={!edit} placeholder="Venue deposit" value={form.title} onChangeText={value => change("title", value)} />
         <Field label={`Amount (${edit?.currency ?? currency})`} placeholder="0.00" keyboardType="decimal-pad" value={form.amount} onChangeText={value => change("amount", value)} />
+        <Action title="Family payment and split" variant="secondary" selected={familyOpen} onPress={() => setFamilyOpen(current => !current)} />
+        {familyOpen && (
+          <View style={ui.card}>
+            <Text style={ui.label}>Which family paid?</Text>
+            {[null, ...EXPENSE_FAMILIES].map(family => (
+              <Action key={family ?? "unassigned"} title={family ? families[family] : "Family not recorded"}
+                variant={form.payingFamily === family ? "primary" : "secondary"} selected={form.payingFamily === family} onPress={() => change("payingFamily", family)} />
+            ))}
+            <Text style={ui.label}>How should this cost be shared?</Text>
+            <View style={ui.row}>
+              <Action title="Do not split" variant={!form.splitBetweenFamilies ? "primary" : "secondary"} selected={!form.splitBetweenFamilies} onPress={() => change("splitBetweenFamilies", false)} />
+              <Action title="Split 50/50" variant={form.splitBetweenFamilies ? "primary" : "secondary"} selected={form.splitBetweenFamilies} onPress={() => change("splitBetweenFamilies", true)} />
+            </View>
+          </View>
+        )}
         <Action title={details ? "Hide details" : "More details"} variant="secondary" selected={details} onPress={() => setDetails(current => !current)} />
         {details && (
           <>
