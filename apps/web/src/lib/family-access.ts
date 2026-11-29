@@ -2,13 +2,17 @@ import { randomUUID } from "node:crypto"
 import { Prisma } from "@prisma/client"
 import { normalizeFamilyPhone } from "@gettinhitched/types"
 import { db } from "@/lib/db-client"
-import { generateAccessCode, parseAccessCodeHash } from "@/lib/access-code"
+import { generateAccessCode, hashAccessCode, parseAccessCodeHash } from "@/lib/access-code"
 
 const familyName = "Family access code"
 
+function isCustomFamilyCode(code: string) {
+  return /^[A-Za-z0-9]{8,32}$/.test(code)
+}
+
 export async function issueFamilyAccessCode(weddingId: string) {
   const code = generateAccessCode()
-  const codeHash = parseAccessCodeHash(code)!
+  const codeHash = hashAccessCode(code)
   try {
     const access = await db.familyAccessCode.upsert({
       where: { weddingId, revokedAt: { not: null } },
@@ -19,6 +23,27 @@ export async function issueFamilyAccessCode(weddingId: string) {
     return { id: access.id, name: familyName, code }
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null
+    throw error
+  }
+}
+
+export async function replaceFamilyAccessCode(weddingId: string, code: string) {
+  if (!isCustomFamilyCode(code)) throw new Error("Enter 8 to 32 letters or numbers for the family code.")
+
+  const codeHash = hashAccessCode(code)
+  try {
+    const result = await db.familyAccessCode.updateMany({
+      where: { weddingId, OR: [{ codeHash: { not: codeHash } }, { revokedAt: { not: null } }] },
+      data: { codeHash, revokedAt: null, version: { increment: 1 } },
+    })
+    if (result.count === 1) return true
+
+    const existing = await db.familyAccessCode.findUnique({ where: { weddingId, codeHash, revokedAt: null }, select: { id: true } })
+    return Boolean(existing)
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new Error("That family code is already used by another wedding.")
+    }
     throw error
   }
 }
@@ -54,7 +79,8 @@ export async function findActiveFamilyMember(userId: string, accessCodeId: strin
 
 export async function authenticateFamilyAccess(phone: unknown, code: unknown, name: unknown) {
   const number = typeof phone === "string" && phone.length <= 40 ? normalizeFamilyPhone(phone) : null
-  const codeHash = parseAccessCodeHash(code)
+  const customCode = typeof code === "string" && code.length <= 40 ? code.trim() : ""
+  const codeHash = parseAccessCodeHash(code) ?? (isCustomFamilyCode(customCode) ? hashAccessCode(customCode) : null)
   if (!number || !codeHash) return { status: "invalid" } as const
 
   const family = await db.familyAccessCode.findUnique({
