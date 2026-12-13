@@ -7,7 +7,7 @@ import { GUEST_LIST_FILTERS } from "@gettinhitched/types"
 
 export default async function EventGuestsPage({ params, searchParams }: {
   params: { eventId: string }
-  searchParams: { add?: string; filter?: string }
+  searchParams: { add?: string; filter?: string; edit?: string }
 }) {
   const session = await auth()
   if (!session?.user.id) redirect("/sign-in")
@@ -19,9 +19,13 @@ export default async function EventGuestsPage({ params, searchParams }: {
       select: {
         id: true, eventId: true, firstName: true, lastName: true, email: true, phone: true, side: true,
         rsvpStatus: true, dietaryRestriction: true, dietaryNotes: true, isChild: true, notes: true, address: true,
+        relationship: true, arrivalDate: true, arrivalTime: true, arrivalMode: true, arrivalDetails: true,
+        departureDate: true, departureTime: true, departureMode: true, departureDetails: true, needsPickup: true,
+        hotelName: true, roomNumber: true, hotelCheckIn: true, hotelCheckOut: true, roomSharedWith: true,
         table: { select: { name: true } }, ...guestInviteFields,
       },
-      orderBy: { createdAt: "desc" },
+      // id breaks ties: bulk-added guests share one createdAt, and unordered ties reshuffle after updates.
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     }),
   ])
   if (!member) notFound()
@@ -30,11 +34,12 @@ export default async function EventGuestsPage({ params, searchParams }: {
 
   return (
     <GuestsClient
-      key={`${params.eventId}:${searchParams.add ?? ""}:${filter}`}
+      key={`${params.eventId}:${searchParams.add ?? ""}:${searchParams.edit ?? ""}:${filter}`}
       eventId={params.eventId}
       guests={guests.map(({ invitations, ...guest }) => ({ ...guest, ...guestInviteState({ ...guest, invitations }) }))}
       role={member.role}
       startAdding={searchParams.add === "1"}
+      startEditId={searchParams.edit ?? null}
       startFilter={filter}
     />
   )

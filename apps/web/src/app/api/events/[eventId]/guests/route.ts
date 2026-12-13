@@ -19,7 +19,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const guests = await db.guest.findMany({
     where: { eventId: params.eventId },
     include: { table: { select: { id: true, name: true } }, invitations: guestInviteFields.invitations },
-    orderBy: { createdAt: "desc" },
+    // id breaks ties: bulk-added guests share one createdAt, and unordered ties reshuffle after updates.
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   })
   return NextResponse.json({ guests: guests.map(({ invitations, ...guest }) => ({
     ...guest, ...guestInviteState({ ...guest, invitations }),

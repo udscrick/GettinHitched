@@ -17,6 +17,7 @@ async function getEventAccess(eventId: string) {
 function refreshGuests(eventId: string) {
   revalidatePath(`/events/${eventId}`)
   revalidatePath(`/events/${eventId}/guests`)
+  revalidatePath("/travel")
   revalidatePath("/activity")
 }
 
@@ -178,7 +179,11 @@ export async function bulkCreateGuests(eventId: string, guests: unknown[]) {
   return { success: true, created: created.length, errors }
 }
 
-export async function bulkAddGuestNames(eventId: string, text: unknown) {
+export async function bulkAddGuestNames(eventId: string, text: unknown, side: unknown = "BOTH", relationship: unknown = null) {
   if (typeof text !== "string") return { error: "Enter one guest name per line." }
-  return bulkCreateGuests(eventId, parseBulkGuestNames(text))
+  const parsedSide = guestSchema.shape.side.safeParse(side ?? "BOTH")
+  if (!parsedSide.success) return { error: "Choose a valid side for these guests." }
+  const parsedLabel = guestSchema.shape.relationship.safeParse(relationship ?? "")
+  if (!parsedLabel.success) return { error: "Choose Family, Friends or no label." }
+  return bulkCreateGuests(eventId, parseBulkGuestNames(text).map(name => ({ ...name, side: parsedSide.data, relationship: parsedLabel.data })))
 }

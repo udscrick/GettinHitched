@@ -1,6 +1,6 @@
 import { Tabs, Redirect } from "expo-router"
 import { OpeningApp } from "../../components/planning"
-import { CalendarDays, Users, DollarSign, CheckSquare, MoreHorizontal } from "lucide-react-native"
+import { CalendarDays, Users, DollarSign, CheckSquare, MoreHorizontal, Plane } from "lucide-react-native"
 import { useApp } from "../../contexts/AppContext"
 
 export default function TabLayout() {
@@ -43,6 +43,13 @@ export default function TabLayout() {
         options={{
           title: "Expenses",
           tabBarIcon: ({ color, size }) => <DollarSign color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="travel"
+        options={{
+          title: "Travel",
+          tabBarIcon: ({ color, size }) => <Plane color={color} size={size} />,
         }}
       />
       <Tabs.Screen
