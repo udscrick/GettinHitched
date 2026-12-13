@@ -298,6 +298,27 @@ model Guest {
   zip                String?
   country            String?
 
+  // Label shown next to side: FAMILY | FRIENDS
+  relationship       String?
+
+  // Travel plans. Dates are YYYY-MM-DD and times HH:mm, stored as text like Event.startTime to avoid timezone shifts.
+  arrivalDate        String?
+  arrivalTime        String?
+  arrivalMode        String?   // FLIGHT | TRAIN | CAR | BUS | OTHER
+  arrivalDetails     String?   // flight or train number, coming from, terminal
+  departureDate      String?
+  departureTime      String?
+  departureMode      String?
+  departureDetails   String?
+  needsPickup        Boolean   @default(false)
+
+  // Hotel stay
+  hotelName          String?
+  roomNumber         String?
+  hotelCheckIn       String?
+  hotelCheckOut      String?
+  roomSharedWith     String?
+
   event     Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   group     GuestGroup? @relation(fields: [groupId], references: [id])
   table     Table?      @relation(fields: [tableId], references: [id])

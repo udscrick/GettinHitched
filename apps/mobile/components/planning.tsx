@@ -76,15 +76,25 @@ export function Tile({ title, description, icon, onPress, tint }: {
   )
 }
 
-export function FormSheet({ open, title, busy, onCancel, children }: {
+export function FormSheet({ open, title, busy, onCancel, headerAction, children }: {
   open: boolean; title: string; busy?: boolean; onCancel: () => void; children: ReactNode
+  headerAction?: { title: string; onPress: () => void; disabled?: boolean }
 }) {
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!busy) onCancel() }}>
       <SafeAreaView style={ui.screen}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            <Text accessibilityRole="header" style={ui.heading}>{title}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Text accessibilityRole="header" style={[ui.heading, { flex: 1 }]}>{title}</Text>
+              {headerAction ? (
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(headerAction.disabled) }}
+                  disabled={headerAction.disabled} onPress={headerAction.onPress}
+                  style={({ pressed }) => [ui.button, { backgroundColor: colors.accent, borderColor: colors.accent, minHeight: 44, paddingHorizontal: 18, opacity: headerAction.disabled ? 0.6 : pressed ? 0.78 : 1 }]}>
+                  <Text style={[ui.buttonText, { color: colors.card }]}>{headerAction.title}</Text>
+                </Pressable>
+              ) : null}
+            </View>
             {children}
             <Action title="Cancel" variant="secondary" onPress={onCancel} disabled={busy} />
           </ScrollView>

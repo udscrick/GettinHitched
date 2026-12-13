@@ -1,4 +1,4 @@
-import type { AccessCodesList, EventDetails, EventOverviewResponse, ExpenseFamilyFields, NewAccessCode, WeddingActivityItem, WeddingExpenses } from "@gettinhitched/types"
+import type { AccessCodesList, EventDetails, EventOverviewResponse, ExpenseFamilyFields, GuestTravelFields, NewAccessCode, WeddingActivityItem, WeddingExpenses, WeddingTravel } from "@gettinhitched/types"
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000"
 
@@ -119,13 +119,16 @@ export const guestsApi = {
     request<{ guests: Guest[] }>(`/api/events/${eventId}/guests`),
   create: (eventId: string, data: Partial<Guest>) =>
     request<{ guest: Guest }>(`/api/events/${eventId}/guests`, { method: "POST", body: JSON.stringify(data) }),
-  bulkAddNames: (eventId: string, names: string) =>
-    request<{ created: number }>(`/api/events/${eventId}/guests/bulk`, { method: "POST", body: JSON.stringify({ names }) }),
+  bulkAddNames: (eventId: string, names: string, side = "BOTH", relationship = "") =>
+    request<{ created: number }>(`/api/events/${eventId}/guests/bulk`, { method: "POST", body: JSON.stringify({ names, side, relationship }) }),
   update: (eventId: string, id: string, data: Partial<Guest>) =>
     request<{ guest: Guest }>(`/api/events/${eventId}/guests`, { method: "PUT", body: JSON.stringify({ id, ...data }) }),
   delete: (eventId: string, id: string) =>
     request(`/api/events/${eventId}/guests?id=${id}`, { method: "DELETE" }),
 }
+
+// ── Travel plans (whole wedding) ──────────────────────────────────────────
+export const travelApi = { get: () => request<WeddingTravel>("/api/travel") }
 
 // ── Budget ────────────────────────────────────────────────────────────────
 export const expensesApi = { list: () => request<WeddingExpenses>("/api/expenses") }
@@ -304,7 +307,7 @@ export interface WeddingEvent extends EventDetails {
   _count?: { guests: number; tasks: number; vendors: number; expenses: number }
 }
 
-export interface Guest {
+export interface Guest extends GuestTravelFields {
   id: string
   eventId: string
   firstName: string
@@ -315,6 +318,7 @@ export interface Guest {
   inviteSent: boolean
   inviteSource: "batch" | "manual" | "none"
   side: string
+  relationship?: string | null
   isChild: boolean
   dietaryRestriction: string | null
   notes: string | null

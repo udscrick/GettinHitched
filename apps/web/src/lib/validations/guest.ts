@@ -1,5 +1,17 @@
 import { z } from "zod"
-import { normalizeRsvp } from "@gettinhitched/types"
+import { GUEST_RELATIONSHIPS, TRAVEL_MODES, normalizeRsvp } from "@gettinhitched/types"
+
+// Travel and hotel text: blank clears the field (null); leaving it out of an update keeps what is stored.
+const optionalText = (max = 200) => z.string().trim().max(max, `Keep this under ${max} characters.`).nullish()
+  .transform(value => (value === undefined ? undefined : value || null))
+const optionalDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date.").or(z.literal("")).nullish()
+  .transform(value => (value === undefined ? undefined : value || null))
+const optionalTime = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a valid time.").or(z.literal("")).nullish()
+  .transform(value => (value === undefined ? undefined : value || null))
+const optionalMode = z.enum(TRAVEL_MODES.map(mode => mode.value) as [string, ...string[]]).or(z.literal("")).nullish()
+  .transform(value => (value === undefined ? undefined : value || null))
+const optionalRelationship = z.enum(GUEST_RELATIONSHIPS.map(option => option.value) as [string, ...string[]]).or(z.literal("")).nullish()
+  .transform(value => (value === undefined ? undefined : value || null))
 
 export const guestSchema = z.object({
   firstName: z.string().trim().min(1, "Enter a first name."),
@@ -20,6 +32,21 @@ export const guestSchema = z.object({
   state: z.string().optional(),
   zip: z.string().optional(),
   country: z.string().optional(),
+  relationship: optionalRelationship,
+  arrivalDate: optionalDate,
+  arrivalTime: optionalTime,
+  arrivalMode: optionalMode,
+  arrivalDetails: optionalText(),
+  departureDate: optionalDate,
+  departureTime: optionalTime,
+  departureMode: optionalMode,
+  departureDetails: optionalText(),
+  needsPickup: z.boolean().default(false),
+  hotelName: optionalText(),
+  roomNumber: optionalText(40),
+  hotelCheckIn: optionalDate,
+  hotelCheckOut: optionalDate,
+  roomSharedWith: optionalText(),
 })
 
 export const guestGroupSchema = z.object({

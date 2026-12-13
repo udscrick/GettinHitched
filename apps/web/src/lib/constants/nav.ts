@@ -22,6 +22,7 @@ export const NAV_SECTIONS = [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Events", href: "/events", icon: Calendar },
       { label: "Expenses", href: "/expenses", icon: Receipt },
+      { label: "Travel plans", href: "/travel", icon: Plane },
     ],
   },
   // {

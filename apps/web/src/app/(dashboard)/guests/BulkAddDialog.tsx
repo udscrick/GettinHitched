@@ -3,7 +3,7 @@
 import { useState, useRef } from "react"
 import { toast } from "sonner"
 import Papa from "papaparse"
-import { parseBulkGuestNames } from "@gettinhitched/types"
+import { GUEST_RELATIONSHIPS, parseBulkGuestNames } from "@gettinhitched/types"
 import { bulkAddGuestNames, bulkCreateGuests } from "@/actions/guests"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,6 +24,7 @@ type RowData = {
   email: string
   phone: string
   side: string
+  relationship: string
   rsvpStatus: string
   isChild: boolean
 }
@@ -38,6 +39,7 @@ function makeRow(): RowData {
     email: "",
     phone: "",
     side: "BOTH",
+    relationship: "",
     rsvpStatus: "PENDING",
     isChild: false,
   }
@@ -52,6 +54,13 @@ function mapSide(v: string): string {
   if (u.includes("ONE") || u === "1" || u === "PARTNER_ONE" || u === "PARTNER1") return "PARTNER_ONE"
   if (u.includes("TWO") || u === "2" || u === "PARTNER_TWO" || u === "PARTNER2") return "PARTNER_TWO"
   return "BOTH"
+}
+
+function mapRelationship(v: string): string {
+  const u = (v ?? "").trim().toUpperCase()
+  if (u === "FAMILY" || u === "RELATIVE" || u === "RELATIVES") return "FAMILY"
+  if (u === "FRIEND" || u === "FRIENDS") return "FRIENDS"
+  return ""
 }
 
 function mapRsvp(v: string): string {
@@ -75,6 +84,7 @@ function parseRows(text: string): RowData[] {
     email: row.email ?? row.Email ?? "",
     phone: row.phone ?? row.Phone ?? "",
     side: mapSide(row.side ?? row.Side ?? ""),
+    relationship: mapRelationship(row.relationship ?? row.label ?? row.Label ?? row.Relationship ?? ""),
     rsvpStatus: mapRsvp(row.rsvpStatus ?? row.rsvp ?? row.RSVP ?? ""),
     isChild:
       (row.isChild ?? row.child ?? "").toLowerCase() === "true" ||
@@ -83,9 +93,9 @@ function parseRows(text: string): RowData[] {
 }
 
 const TEMPLATE_CSV =
-  "firstName,lastName,email,phone,side,rsvpStatus,isChild\n" +
-  "Jane,Smith,jane@example.com,+15550123,Both,Pending,false\n" +
-  "John,Doe,,,Partner1,Pending,false"
+  "firstName,lastName,email,phone,side,relationship,rsvpStatus,isChild\n" +
+  "Jane,Smith,jane@example.com,+15550123,Both,Family,Pending,false\n" +
+  "John,Doe,,,Partner1,Friends,Pending,false"
 
 interface Props {
   open: boolean
@@ -97,6 +107,8 @@ interface Props {
 export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props) {
   const [tab, setTab] = useState<"names" | "grid" | "csv">("names")
   const [names, setNames] = useState("")
+  const [namesSide, setNamesSide] = useState("BOTH")
+  const [namesLabel, setNamesLabel] = useState("")
   const [submitError, setSubmitError] = useState("")
   const [rows, setRows] = useState<RowData[]>(() => makeRows(5))
   const [csvText, setCsvText] = useState("")
@@ -154,7 +166,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
     setSubmitError("")
     try {
       const result = tab === "names"
-        ? await bulkAddGuestNames(eventId, names)
+        ? await bulkAddGuestNames(eventId, names, namesSide, namesLabel)
         : await bulkCreateGuests(eventId, namedRows.map(({ _id: _unused, ...row }) => ({
           ...row, email: row.email.trim() || undefined, phone: row.phone.trim() || undefined,
         })))
@@ -164,6 +176,8 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
       if (result.errors?.length) toast.warning(`${result.errors.length} invalid row${result.errors.length === 1 ? " was" : "s were"} skipped`)
       onOpenChange(false)
       setNames("")
+      setNamesSide("BOTH")
+      setNamesLabel("")
       setTab("names")
       setRows(makeRows(5))
       setCsvText("")
@@ -186,11 +200,15 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
 
   return (
     <Dialog open={open} onOpenChange={value => { if (!loading) onOpenChange(value) }}>
-      <SheetContent className={`flex min-w-0 flex-col gap-3 ${tab === "names" ? "sm:max-w-lg" : "sm:max-w-5xl"}`}>
-        <DialogHeader className="pr-10">
+      <SheetContent onInteractOutside={event => event.preventDefault()} className={`flex min-w-0 flex-col gap-3 ${tab === "names" ? "sm:max-w-lg" : "sm:max-w-5xl"}`}>
+        <DialogHeader className="pr-36">
           <DialogTitle>Bulk add guests</DialogTitle>
           <DialogDescription>Import guests into this event.</DialogDescription>
         </DialogHeader>
+        <Button variant="action" onClick={handleSubmit} disabled={loading || validCount === 0}
+          className="absolute right-14 top-2.5 h-11 min-h-11 rounded-xl px-4 text-base font-semibold">
+          {loading ? "Adding…" : validCount ? `Add ${validCount}` : "Add"}
+        </Button>
 
         <div aria-label="Import method" className="flex flex-wrap gap-1">
           {options.map(option => (
@@ -211,6 +229,20 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                 value={names} onChange={event => { setNames(event.target.value); setSubmitError("") }}
                 placeholder={"Anita Rao\nSameer Shah\nLeela"} rows={7}
                 className="min-h-40 text-base" disabled={loading} />
+              <p className="text-sm text-muted-foreground">Add “+ 1” after a name (for example “Anita Rao + 1”) to add a plus-one entry too.</p>
+              <label className="block text-base font-semibold">Side
+                <select className="mt-1 min-h-12 w-full rounded-md border border-input bg-background px-2 text-base" value={namesSide}
+                  disabled={loading} onChange={event => setNamesSide(event.target.value)}>
+                  {Object.entries(sideLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="block text-base font-semibold">Label
+                <select className="mt-1 min-h-12 w-full rounded-md border border-input bg-background px-2 text-base" value={namesLabel}
+                  disabled={loading} onChange={event => setNamesLabel(event.target.value)}>
+                  <option value="">No label</option>
+                  {GUEST_RELATIONSHIPS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
             </div>
           ) : tab === "grid" ? (
             <div>
@@ -218,7 +250,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                 Fill in rows directly. A first name is required. Press Enter on the last row to add another.
               </p>
               <div className="overflow-x-auto rounded border">
-                <table className="w-full text-sm" style={{ minWidth: 760 }}>
+                <table className="w-full text-sm" style={{ minWidth: 880 }}>
                   <thead>
                     <tr className="bg-muted/50 border-b">
                       <th className="p-2 text-left font-medium text-xs w-[130px]">First Name *</th>
@@ -226,6 +258,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                       <th className="p-2 text-left font-medium text-xs w-[180px]">Email</th>
                       <th className="p-2 text-left font-medium text-xs w-[130px]">Phone</th>
                       <th className="p-2 text-left font-medium text-xs w-[130px]">Side</th>
+                      <th className="p-2 text-left font-medium text-xs w-[110px]">Label</th>
                       <th className="p-2 text-left font-medium text-xs w-[110px]">RSVP</th>
                       <th className="p-2 text-center font-medium text-xs w-[60px]">Child</th>
                       <th className="p-2 w-8"></th>
@@ -279,6 +312,16 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                             <option value="PARTNER_ONE">{sideLabels.PARTNER_ONE}</option>
                             <option value="PARTNER_TWO">{sideLabels.PARTNER_TWO}</option>
                             <option value="BOTH">Both</option>
+                          </select>
+                        </td>
+                        <td className="p-1">
+                          <select
+                            value={row.relationship}
+                            onChange={(e) => updateRow(row._id, "relationship", e.target.value)}
+                            className={selectClass}
+                          >
+                            <option value="">None</option>
+                            {GUEST_RELATIONSHIPS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                           </select>
                         </td>
                         <td className="p-1">
@@ -349,8 +392,8 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
 
               <div>
                 <p className="text-xs text-muted-foreground mb-1.5">
-                  Columns: <code className="bg-muted px-1 rounded">firstName, lastName, email, phone, side, rsvpStatus, isChild</code>
-                  {" — "}side accepts Partner1/Partner2/Both; rsvpStatus accepts Pending/Attending/Declined/Maybe
+                  Columns: <code className="bg-muted px-1 rounded">firstName, lastName, email, phone, side, relationship, rsvpStatus, isChild</code>
+                  {" — "}side accepts Partner1/Partner2/Both; relationship accepts Family/Friends; rsvpStatus accepts Pending/Attending/Declined/Maybe
                 </p>
                 <Textarea
                   value={csvText}
@@ -378,6 +421,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                           <th className="p-2 text-left font-medium">Email</th>
                           <th className="p-2 text-left font-medium">Phone</th>
                           <th className="p-2 text-left font-medium">Side</th>
+                          <th className="p-2 text-left font-medium">Label</th>
                           <th className="p-2 text-left font-medium">RSVP</th>
                           <th className="p-2 text-left font-medium">Child</th>
                         </tr>
@@ -401,6 +445,7 @@ export function BulkAddDialog({ open, onOpenChange, eventId, sideLabels }: Props
                             <td className="p-2 text-muted-foreground">{r.email}</td>
                             <td className="p-2 text-muted-foreground">{r.phone}</td>
                             <td className="p-2">{r.side}</td>
+                            <td className="p-2">{r.relationship ? r.relationship.charAt(0) + r.relationship.slice(1).toLowerCase() : ""}</td>
                             <td className="p-2">{r.rsvpStatus}</td>
                             <td className="p-2">{r.isChild ? "Yes" : ""}</td>
                           </tr>
